@@ -72,17 +72,27 @@ if (blobs().length) throw new Error('S3 object not deleted after confirm-fetch')
 log('vendor verified SHA-256, confirm-fetch deleted the cloud object, decrypted in RAM');
 await vendor.screenshot({ path: join(outDir, '3-vendor-safe-preview.png') });
 
-await vendor.evaluate(() => {
-  window.print = () => {
-    window.__printed = [...document.querySelectorAll('#print-root canvas')].map((c) => c.toDataURL('image/png'));
-    window.dispatchEvent(new Event('afterprint'));
-  };
-});
-await vendor.click('button.primary.big');
-await vendor.waitForFunction(() => window.__printed && document.querySelectorAll('#print-root canvas').length === 0);
-const printed = await vendor.evaluate(() => window.__printed);
-writeFileSync(join(outDir, '4-printed-page.png'), Buffer.from(printed[0].split(',')[1], 'base64'));
-log('watermarked print canvas mounted only for the print call, then destroyed');
+async function capturePrint() {
+  await vendor.evaluate(() => {
+    window.__printed = null;
+    window.print = () => {
+      window.__printed = [...document.querySelectorAll('#print-root canvas')].map((c) => {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let red = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] - d[i + 1] > 40) red++;
+        return { png: c.toDataURL('image/png'), red };
+      });
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await vendor.click('button.primary.big');
+  await vendor.waitForFunction(() => window.__printed && document.querySelectorAll('#print-root canvas').length === 0);
+  return vendor.evaluate(() => window.__printed);
+}
+const printed = await capturePrint();
+writeFileSync(join(outDir, '4-printed-page.png'), Buffer.from(printed[0].png.split(',')[1], 'base64'));
+if (printed[0].red < 1000) throw new Error(`watermark missing from B&W print (${printed[0].red} red pixels)`);
+log(`watermarked print canvas (${printed[0].red} red watermark pixels) mounted only for the print call, then destroyed`);
 await customer.waitForSelector('text=/Printing/', { timeout: 10000 });
 
 await customer.click('text=Shred Now');
@@ -93,12 +103,19 @@ log('customer Shred Now wiped the vendor screen');
 await vendor.waitForSelector('.qr-panel img[data-qr-url^="http"]', { timeout: 10000 });
 const url2 = await vendor.getAttribute('.qr-panel img', 'data-qr-url');
 const { page: customer2 } = await customerSend(url2);
+await customer2.uncheck('text=Watermark printed pages');
+if (await customer2.isVisible('text=/Purpose \\(printed/')) throw new Error('purpose field still shown with watermark off');
 await customer2.click('text=/Encrypt & Send/');
 await customer2.waitForURL(/\/c\//);
 const tag2 = (await customer2.textContent('.counter-tag')).trim();
 await vendor.waitForSelector(`.job-card:has-text("${tag2}") >> text=Accept`, { timeout: 15000 });
 await vendor.click(`.job-card:has-text("${tag2}") >> text=Accept`);
-await vendor.waitForSelector('.screen-page');
+await vendor.waitForSelector('button.primary.big:not([disabled])', { timeout: 15000 });
+await vendor.waitForSelector('.badges >> text=NO WATERMARK');
+const plain = await capturePrint();
+writeFileSync(join(outDir, '5-printed-no-watermark.png'), Buffer.from(plain[0].png.split(',')[1], 'base64'));
+if (plain[0].red !== 0) throw new Error(`watermark off but print has ${plain[0].red} red pixels`);
+log('watermark off: shop sees NO WATERMARK and the printed page has no stamp');
 const cdp = await vendorCtx.newCDPSession(vendor);
 const settle = (p) => Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 await settle(cdp.send('Page.crash'));

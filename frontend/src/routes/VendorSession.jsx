@@ -213,7 +213,7 @@ export default function VendorSession({ claim, onClosed }) {
             </li>
             {meta.duplex && <li className="strong">DOUBLE-SIDED</li>}
             <li>{meta.privacy_mode === 'full_blind' ? 'FULL BLIND' : 'SAFE PREVIEW'}</li>
-            <li>Purpose: {meta.watermark}</li>
+            <li>{meta.watermark === null ? 'NO WATERMARK' : `Purpose: ${meta.watermark}`}</li>
             <li>Print dialogs opened: {printed}</li>
           </ul>
         )}

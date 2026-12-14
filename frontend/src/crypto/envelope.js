@@ -17,7 +17,7 @@ function validateMeta(m) {
     typeof m.duplex === 'boolean' &&
     ['bw', 'color'].includes(m.color_mode) &&
     ['full_blind', 'safe_preview'].includes(m.privacy_mode) &&
-    typeof m.watermark === 'string' && m.watermark.length >= 1 && m.watermark.length <= 48 &&
+    (m.watermark === null || (typeof m.watermark === 'string' && m.watermark.length >= 1 && m.watermark.length <= 48)) &&
     typeof m.regions === 'object' && m.regions !== null && !Array.isArray(m.regions) &&
     Object.entries(m.regions).every(
       ([p, boxes]) => /^\d{1,2}$/.test(p) && Array.isArray(boxes) && boxes.every((b) => Array.isArray(b) && b.length === 4 && b.every((v) => typeof v === 'number' && v >= 0 && v <= 1)),

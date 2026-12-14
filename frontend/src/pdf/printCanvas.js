@@ -16,13 +16,13 @@ function pageStyle(landscape) {
 export async function printJob({ doc, pages, meta, counterTag, shopId }) {
   const root = document.getElementById('print-root');
   const canvases = [];
-  const text = watermarkText(meta.watermark, counterTag, shopId);
+  const text = meta.watermark === null ? null : watermarkText(meta.watermark, counterTag, shopId);
   let style;
   try {
     for (const p of pages) {
       const canvas = await renderPageToCanvas(doc, p, PRINT_WIDTH_PX);
       if (meta.color_mode === 'bw') toGrayscale(canvas);
-      stampWatermark(canvas, text);
+      if (text) stampWatermark(canvas, text);
       canvas.className = 'print-page';
       canvases.push(canvas);
     }

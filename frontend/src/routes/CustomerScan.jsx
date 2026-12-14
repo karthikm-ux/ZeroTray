@@ -109,10 +109,11 @@ export default function CustomerScan() {
     let blob;
     try {
       setBusy('Encrypting on this phone…');
+      const { add_watermark, watermark, ...printOptions } = settings;
       const meta = {
         pages,
-        ...settings,
-        watermark: settings.watermark.trim().toUpperCase(),
+        ...printOptions,
+        watermark: add_watermark ? watermark.trim().toUpperCase() : null,
         regions: Object.fromEntries(Object.entries(regions).map(([p, rs]) => [p, rs.map((r) => r.box.map((v) => Math.round(v * 1e4) / 1e4))])),
       };
       envelope = packEnvelope(meta, pdf.bytes);
