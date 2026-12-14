@@ -400,3 +400,78 @@ In accordance with **AWS Winter Hacks 2026** rules, we disclose all AI tools use
 * **Mozilla PDF.js:** Apache-2.0 License (locally bundled)
 * **AWS SDK for Python (Boto3):** Apache-2.0 License
 * **Mermaid.js:** MIT License
+
+---
+
+## 12. Implementation Notes (Phase 1 + 2)
+
+A zero-knowledge print-shop vault implementing Architecture v2.3 (`ZFPV-1`). The customer's phone encrypts the PDF. AWS stores only ciphertext and a wrapped key. The shop's browser unwraps the key using a per-QR ECDH key that exists only in RAM, shows a blurred page, prints a watermarked copy, and everything is shredded afterwards.
+
+```
+backend/src/vault/   model.py (limits, ports, helpers) · service.py (state machine) · router.py
+                     aws.py (DynamoDB TransactWriteItems, S3 checksums, Scheduler+DLQ) · local.py (same semantics on disk)
+                     devauth.py (local stand-in for Cognito) · lambdas.py (api / shred / reconcile handlers)
+backend/src/         local_server.py · onboard_vendor_aws.py
+frontend/src/crypto  canonical.js (binary AAD / HKDF info) · envelope.js (ZFPV-1) · zfpv.js (ECDH, HKDF, AES-GCM, SHA-256) · kat/
+frontend/src/        routes/ (Home, CustomerScan, CustomerStatus, VendorPortal, VendorSession) · pdf/ · detect/ · lib/
+infra/template.yaml  SAM: Cognito + JWT authorizer, 4 DynamoDB tables (GSI1 queue, GSI2 expiry), S3+KMS, Scheduler+DLQ, 4 Lambdas
+```
+
+### Flow
+
+1. The vendor signs in at `/print`. Each QR gets a fresh ECDH P-256 key pair whose private key is non-extractable and kept in RAM only. `POST /vendor/sessions` returns a single-use QR (2-minute expiry) plus a pairing tag. On sign-in the vendor sends `reset`: unclaimed jobs become `CANCELLED` and claimed ones become `FAILED_KEY_LOST`, because their keys died with the previous tab.
+2. The customer scans the QR with the phone camera. The URL fragment carries `{shop_session_id, vendor_account_id, vendor_pub, expiry, pairing_tag}`, and fragments are never sent to a server. The customer compares the tag with the shop's screen. `POST /sessions` then consumes the QR atomically (`TransactWriteItems`). The phone aborts if the server's `vendor_pub` differs from the one in the QR.
+3. The phone detects Aadhaar, PAN, phone, email, IFSC and account numbers and proposes boxes, which the customer reviews. It packs the `ZFPV-1` envelope, encrypts it with AES-256-GCM (AAD = `ZFPV-1‖session_id`), and computes SHA-256 of `iv‖ct`.
+4. `POST /sessions/{id}/upload-url` returns a 60-second presigned POST bound to that exact SHA-256 and byte size. The `file` field goes last.
+5. The phone generates an ephemeral ECDH key pair, derives the KEK with HKDF-SHA256 (16-byte salt, canonical info), wraps the DEK with AES-GCM, and drops its private key. `POST /handoff` (with `X-Customer-Token` and `X-Idempotency-Key`) makes the server `HeadObject(ChecksumMode=ENABLED)`, compare the checksum, and write the session update and idempotency record in one transaction.
+6. The vendor clicks Accept, and `claim` re-checks the checksum. The shop's browser downloads the blob through a 30-second GET, verifies SHA-256 **before** decrypting, then calls `confirm-fetch`, which deletes the S3 object immediately. It then unwraps the key, decrypts, validates the envelope (magic, version, metadata ≤ 4 KB and whitelisted, `%PDF-`), and checks the encrypted metadata against the queue metadata.
+7. The screen shows one page at a time, blurred at the pixel level: Full Blind blurs the whole page, Safe Preview blurs only the reviewed boxes. Print renders batches of up to 10 pages with the forensic watermark `PURPOSE • #NN • vendor • timestamp`, mounted only for the `window.print()` call.
+8. Shredding is triggered by the customer's Shred Now, the vendor's Done & Clear, the 3-minute timer (`+2:00` once), `pagehide`, a reject, or the 15-minute reconcile sweep. Each path deletes the S3 object, strips the wrapped key fields from DynamoDB, cancels the schedule, zeroes buffers and terminates the PDF.js worker.
+
+### Run locally (no AWS needed)
+
+```bash
+cd backend/src
+python3 local_server.py --data ../.localdata create-vendor sharma-xerox "Sharma Xerox" sharma   # prints a one-time password
+python3 local_server.py --data ../.localdata                                                  # API on :8787
+
+cd frontend && npm install && npm run dev                                                     # app on :5173
+```
+
+Open `http://localhost:5173/print` and sign in. Scan the QR, or open its link, on a phone. Web Crypto needs a secure context, so a real phone needs HTTPS (a tunnel or the deployed app). `python3 samples/make_sample_pdf.py fake.pdf` generates a fake-data test document.
+
+### Tests
+
+```bash
+cd backend && uv run --group dev pytest && uv run --group dev ruff check .   # 7 scenarios × (local DB, moto DynamoDB) + S3 presign policy
+cd frontend && npm run test:crypto                                           # 4 KATs (vectors from Python `cryptography`) + 8 negative tests + download checksum
+uv run --no-project --with cryptography python src/crypto/kat/generate_vectors.py src/crypto/kat/vectors.json   # regenerate KATs
+npm run build && npx vite preview --port 4173 &
+node e2e/ui.mjs http://localhost:4173 <username> <password> <shots-dir> ../samples/fake-aadhaar.pdf <data-dir>
+```
+
+`e2e/ui.mjs` drives headless Chrome against a local server started with `--data <data-dir>`. It covers sign-in, the QR and pairing tag, encrypt and handoff, ciphertext-only storage, single-use QR, QR rotation, `confirm-fetch` deletion, the watermarked print, Shred Now, and a simulated vendor tab crash leading to `FAILED_KEY_LOST`.
+
+### Deploy
+
+```bash
+sam build -t infra/template.yaml
+sam deploy --guided --capabilities CAPABILITY_IAM --parameter-overrides AppOrigin=https://main.<id>.amplifyapp.com
+python3 backend/src/onboard_vendor_aws.py --user-pool-id <UserPoolId> --vendors-table <VendorsTable> sharma-xerox "Sharma Xerox" sharma
+```
+
+Amplify uses `amplify.yml` (it runs `test:crypto` before building). Set `VITE_API_BASE_URL=<ApiUrl>`, `VITE_COGNITO_REGION`, `VITE_COGNITO_CLIENT_ID=<UserPoolClientId>` and `VITE_BLOB_ORIGIN=<BlobOrigin>`, and add an SPA rewrite to `/index.html`. Add `frame-ancestors 'none'` as an Amplify response header, because browsers ignore it in a `<meta>` CSP.
+
+The AWS path is covered by moto (DynamoDB transactions and GSIs) and by tests of the boto3 presign output, but it has not been deployed. Things to verify on first deploy:
+- S3 accepts the `x-amz-checksum-sha256` POST field.
+- `HeadObject` returns `ChecksumSHA256` under SSE-KMS.
+- The Scheduler DLQ delivers.
+
+### Changes from v2.3 and why
+
+- **The QR is consumed at `POST /sessions` (scan time), not at handoff.** The customer then has 15 minutes to pick a file and upload, rather than racing the 2-minute QR.
+- **Each QR has its own vendor key pair**, and all live pairs stay in RAM. Rotating the QR therefore never strands a job, and each session gets its own key agreement.
+- **The upload policy binds the exact SHA-256 and byte size** (`upload-url` runs after encryption). This closes the 60-second overwrite window at S3 as well as on download.
+- **Kept from the earlier build:** Full Blind / Safe Preview pixel blur (v2.3 had no screen protection), the two-digit counter number, PII auto-boxes, `+2:00`, and a blackout overlay on blur or tab switch.
+- **`GET /vendor/sessions/{id}`** lets a customer's Shred Now wipe the shop screen.
+- **Two Lambdas serve the API (customer, vendor) with separate IAM roles**, plus shred and reconcile Lambdas, instead of one Lambda per route.

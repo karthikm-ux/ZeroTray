@@ -1,0 +1,19 @@
+[project]
+name = "kaagaz-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+aws = ["boto3>=1.35"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "boto3>=1.35", "moto[dynamodb]>=5"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
