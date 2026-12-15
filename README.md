@@ -335,43 +335,85 @@ kaagaz/
 
 ## 9. Local Development & Environment Setup
 
+Everything runs on one laptop. No AWS account is needed.
+
 ### Prerequisites
-* **Node.js** `>= 20.x` & **npm** `>= 10.x`
-* **Python** `3.12` & **AWS SAM CLI** `>= 1.115`
-* **AWS CLI** configured with a sandbox/hackathon account
+* **Node.js** `>= 22.12` (or `20.19+`) & **npm**
+* **Python** `>= 3.11` (the local backend uses only the standard library)
+* Optional: **uv** for the backend tests, **cloudflared** to test on a real phone, **AWS SAM CLI** to deploy
 
 ### 1. Clone & Install
 ```bash
-git clone https://github.com/<your-org>/kaagaz.git
-cd kaagaz
-
-# Frontend
-cd frontend && npm install
-
-# Backend (Python virtual environment)
-cd ../backend && python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
+git clone https://github.com/karthikm-ux/Kaagaz.git
+cd Kaagaz/frontend
+npm install
 ```
 
-### 2. Environment Variables (`frontend/.env.local`)
-```env
-VITE_API_BASE_URL=https://<api-id>.execute-api.<region>.amazonaws.com
-VITE_COGNITO_USER_POOL_ID=<region>_<pool_id>
-VITE_COGNITO_CLIENT_ID=<app_client_id>
-VITE_USE_MOCKS=false
-```
-
-### 3. Deploy Backend & Run Frontend
+### 2. Create a Shop Login (once)
 ```bash
-# Deploy AWS Serverless stack
-cd backend
-sam build
-sam deploy --guided
+cd backend/src
+python3 local_server.py --data ../.localdata create-vendor gupta-prints "Gupta Prints" gupta
+```
+This prints the password **once**, so copy it. The arguments are shop ID, shop name and username. If the backend is already running, restart it after adding a shop.
 
-# Run frontend locally
-cd ../frontend
+### 3. Run
+Use two terminals, both starting from the repo root.
+
+```bash
+# Terminal 1: backend on http://localhost:8787
+cd backend/src
+python3 local_server.py --data ../.localdata
+```
+```bash
+# Terminal 2: frontend on http://localhost:5173
+cd frontend
 npm run dev
 ```
+
+### 4. Try It on One Laptop
+1. Open `http://localhost:5173/print` and sign in with the shop login.
+2. In that page's DevTools console, get the link inside the QR:
+   ```js
+   document.querySelector('[data-qr-url]').dataset.qrUrl
+   ```
+3. Open the link in a separate browser window to act as the customer. Each QR works once and expires after 2 minutes.
+4. Choose `samples/fake-aadhaar.pdf`, check the blur boxes and print settings, and send it.
+5. Back in the shop window, click **Accept**, then **Print** or **Done & Clear**.
+
+### 5. Try It on a Real Phone
+Phones allow Web Crypto only over HTTPS, so send the app through a tunnel. Vite forwards `/api` to the backend, so one tunnel is enough.
+
+```bash
+# Once, from the repo root: send API calls through the tunnel
+echo 'VITE_API_BASE_URL=/api' > frontend/.env.local
+
+# Terminal 1: backend
+cd backend/src
+python3 local_server.py --data ../.localdata --public-base /api
+```
+```bash
+# Terminal 2: frontend
+cd frontend
+npm run dev
+```
+```bash
+# Terminal 3: tunnel (its own config file stops ~/.cloudflared/config.yml from overriding --url)
+echo 'no-autoupdate: true' > ~/.cloudflared/quick.yml
+cloudflared tunnel --config ~/.cloudflared/quick.yml --url http://localhost:5173
+```
+Open `https://<tunnel-url>/print` on the laptop, sign in, and scan the QR with the phone. The tunnel URL is public and changes on every run, so use only fake documents. Delete `frontend/.env.local` before building for production.
+
+### Environment Variables
+Local runs need none. For a deployed build, set these in Amplify:
+
+| Variable | Value |
+| :--- | :--- |
+| `VITE_API_BASE_URL` | API Gateway URL (default `http://localhost:8787`) |
+| `VITE_COGNITO_REGION` | Cognito region |
+| `VITE_COGNITO_CLIENT_ID` | Cognito app client ID |
+| `VITE_BLOB_ORIGIN` | S3 bucket origin |
+
+See [section 12](#12-implementation-notes-phase-1--2) for the test and deploy commands.
 
 ---
 
@@ -430,15 +472,7 @@ infra/template.yaml  SAM: Cognito + JWT authorizer, 4 DynamoDB tables (GSI1 queu
 
 ### Run locally (no AWS needed)
 
-```bash
-cd backend/src
-python3 local_server.py --data ../.localdata create-vendor sharma-xerox "Sharma Xerox" sharma   # prints a one-time password
-python3 local_server.py --data ../.localdata                                                  # API on :8787
-
-cd frontend && npm install && npm run dev                                                     # app on :5173
-```
-
-Open `http://localhost:5173/print` and sign in. Scan the QR, or open its link, on a phone. Web Crypto needs a secure context, so a real phone needs HTTPS (a tunnel or the deployed app). `python3 samples/make_sample_pdf.py fake.pdf` generates a fake-data test document.
+See [section 9](#9-local-development--environment-setup). `python3 samples/make_sample_pdf.py fake.pdf` generates another fake-data test document.
 
 ### Tests
 
