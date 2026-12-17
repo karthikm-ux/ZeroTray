@@ -19,6 +19,7 @@ export default function PrintSettings({ settings, onChange }) {
         <label className="check">
           <input type="checkbox" checked={settings.add_watermark} onChange={set('add_watermark')} /> Watermark printed pages
         </label>
+        {!settings.add_watermark && <p className="warn">Without it, a copied print can’t be traced to this shop, date or purpose. Keep it on for ID cards and bank papers.</p>}
         {settings.add_watermark && (
           <label>
             Purpose (printed across every page)

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { customerApi } from '../lib/api.js';
+import { loadSession } from '../lib/send.js';
 
 const LABELS = {
   CREATED: 'Waiting for your upload…',
   HANDED_OFF: 'Waiting for the shop. Read out your number.',
   CLAIMED: 'Shop accepted. Opening it (blurred on their screen)…',
-  FETCHED: 'Printing. The cloud copy is already deleted.',
-  SHREDDED: 'Shredded. Nothing left in the cloud or on the shop’s screen.',
+  FETCHED: 'Printing. The relay’s copy is already deleted.',
+  SHREDDED: 'Shredded. The relay and the shop’s app have deleted it.',
   REJECTED: 'The shop declined this job. It has been deleted.',
   CANCELLED: 'Cancelled and deleted.',
   EXPIRED: 'Timed out and deleted.',
@@ -16,17 +17,9 @@ const LABELS = {
 const RETRYABLE = ['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const TERMINAL = ['SHREDDED', ...RETRYABLE];
 
-function load(sid) {
-  try {
-    return JSON.parse(sessionStorage.getItem(`kaagaz.s.${sid}`));
-  } catch {
-    return null;
-  }
-}
-
 export default function CustomerStatus() {
   const { sid } = useParams();
-  const [local] = useState(() => load(sid));
+  const [local] = useState(() => loadSession(sid));
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now() / 1000);

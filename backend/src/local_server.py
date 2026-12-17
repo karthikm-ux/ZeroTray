@@ -105,11 +105,10 @@ def make_handler(vault: Vault, blobs: DiskBlobs, auth: DevAuth, origin: str):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Local stand-in for API Gateway + Cognito + Lambda + S3 + Scheduler")
+    parser = argparse.ArgumentParser(description="Kaagaz relay: passes encrypted jobs from customers to the shop app")
     parser.add_argument("--data", type=Path, default=Path("../.localdata"))
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--public-base", default=None)
     parser.add_argument("--origin", default="*")
     parser.add_argument("--reconcile-every", type=float, default=15.0, help="seconds between overdue-session sweeps")
     sub = parser.add_subparsers(dest="cmd")
@@ -120,8 +119,7 @@ def main() -> None:
     args = parser.parse_args()
 
     args.data.mkdir(parents=True, exist_ok=True)
-    public_base = args.public_base or f"http://localhost:{args.port}"
-    vault, db, blobs = local_vault(args.data, public_base)
+    vault, db, blobs = local_vault(args.data)
     auth = DevAuth(db, args.data)
     if args.cmd == "create-vendor":
         password = auth.create_vendor(args.vendor_account_id, args.shop_name, args.username)
@@ -132,7 +130,7 @@ def main() -> None:
     vault.reconcile()
     start_reconciler(vault, args.reconcile_every)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(vault, blobs, auth, args.origin))
-    print(f"Kaagaz local API on {public_base} (data: {args.data})", flush=True)
+    print(f"Kaagaz relay on http://localhost:{args.port} (data: {args.data})", flush=True)
     server.serve_forever()
 
 

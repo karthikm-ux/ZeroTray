@@ -73,7 +73,7 @@ def env(request, tmp_path):
         db = JsonDb(tmp_path / "state.json")
     else:
         db, mock = moto_db()
-    blobs = DiskBlobs(tmp_path / "blobs", "http://test")
+    blobs = DiskBlobs(tmp_path / "blobs")
     sched = RecordingScheduler()
     vault = Vault(db, blobs, sched)
     db.put(VENDORS, {"sub": "sub-a", "vendor_account_id": "sharma-xerox", "shop_name": "Sharma Xerox"})

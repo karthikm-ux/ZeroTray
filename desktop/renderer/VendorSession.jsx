@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EnvelopeError, unpackEnvelope } from '../crypto/envelope.js';
-import { DecryptError, decryptDocument, vendorUnwrap, verifyDownload, zero } from '../crypto/zfpv.js';
-import { downloadBlob, vendorApi } from '../lib/api.js';
-import { drawBlurred } from '../pdf/blur.js';
-import { PRINT_BATCH, printJob, printState } from '../pdf/printCanvas.js';
-import { destroyCanvas, openPdf, parsePageRange, renderPageToCanvas } from '../pdf/render.js';
+import { EnvelopeError, unpackEnvelope } from '../../frontend/src/crypto/envelope.js';
+import { DecryptError, decryptDocument, vendorUnwrap, verifyDownload, zero } from '../../frontend/src/crypto/zfpv.js';
+import { downloadBlob } from '../../frontend/src/lib/api.js';
+import { destroyCanvas, openPdf, parsePageRange, renderPageToCanvas } from '../../frontend/src/pdf/render.js';
+import { vendorApi } from './lib/vendorApi.js';
+import { drawBlurred } from './pdf/blur.js';
+import { printJob, printState } from './pdf/printCanvas.js';
+import { stampWatermark, watermarkText } from './pdf/watermark.js';
+import PrintModal from './PrintModal.jsx';
 
 const SCREEN_WIDTH_PX = 900;
 const OP_FIELDS = ['pages', 'copies', 'duplex', 'color_mode', 'privacy_mode'];
@@ -26,13 +29,15 @@ function useBlackout() {
 
 const secondsLeft = (deadline) => Math.max(0, Math.round(deadline - Date.now() / 1000));
 
-export default function VendorSession({ claim, onClosed }) {
+const newPrintTitle = () => `Kaagaz-${[...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+
+export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted }) {
   const [phase, setPhase] = useState('fetching');
   const [message, setMessage] = useState('');
   const [meta, setMeta] = useState(null);
   const [pageIdx, setPageIdx] = useState(0);
-  const [batch, setBatch] = useState(0);
-  const [printed, setPrinted] = useState(0);
+  const [choosing, setChoosing] = useState(false);
+  const [progress] = useState(() => ({ title: newPrintTitle(), sent: 0, total: 0 }));
   const [deadline, setDeadline] = useState(claim.deadline);
   const [extensionUsed, setExtensionUsed] = useState(claim.extension_used);
   const [left, setLeft] = useState(secondsLeft(claim.deadline));
@@ -107,6 +112,7 @@ export default function VendorSession({ claim, onClosed }) {
         const crisp = await renderPageToCanvas(pdfRef.current.doc, pageNum, SCREEN_WIDTH_PX);
         const screen = document.createElement('canvas');
         drawBlurred(screen, crisp, meta.privacy_mode, regionsRef.current[pageNum] || []);
+        stampWatermark(screen, watermarkText([claim.vendor_account_id, `#${claim.counter_tag}`]));
         destroyCanvas(crisp);
         if (cancelled || closingRef.current) return destroyCanvas(screen);
         destroyCanvas(canvasRef.current);
@@ -126,7 +132,7 @@ export default function VendorSession({ claim, onClosed }) {
     const t = setInterval(() => {
       const s = secondsLeft(deadline);
       setLeft(s);
-      if (s === 0) wipe('Time up — Document Shredded, Buffers Cleared');
+      if (s === 0 && !printState.active) wipe('Time up — Document Shredded, Buffers Cleared');
     }, 500);
     return () => clearInterval(t);
   }, [deadline, wipe]);
@@ -136,41 +142,53 @@ export default function VendorSession({ claim, onClosed }) {
       const s = await vendorApi.status(sid).catch(() => null);
       if (s && !['CLAIMED', 'FETCHED'].includes(s.status)) wipe('Customer shredded it — Document Shredded, Buffers Cleared', { callShred: false });
     }, 2500);
-    const onHide = () => wipe('Tab closed', { keepalive: true });
+    const onHide = () => wipe('App closed', { keepalive: true });
     window.addEventListener('pagehide', onHide);
+    const stopListening = window.kaagaz.onClosing(async () => {
+      await wipe('App closed');
+      window.kaagaz.closedClean();
+    });
     return () => {
       clearInterval(t);
+      stopListening();
       window.removeEventListener('pagehide', onHide);
     };
   }, [sid, wipe]);
 
-  const batches = meta ? Math.ceil(meta.printPages.length / PRINT_BATCH) : 0;
-  const doPrint = useCallback(async () => {
-    if (!pdfRef.current || phase !== 'ready') return;
+  useEffect(() => {
+    window.kaagaz.setJobOpen(true);
+    return () => {
+      window.kaagaz.setJobOpen(false);
+    };
+  }, []);
+
+  async function print(choice) {
+    setChoosing(false);
+    setMessage('');
     setPhase('printing');
+    const purpose = meta.watermark === null ? null : watermarkText([meta.watermark, `#${claim.counter_tag}`, claim.vendor_account_id]);
     try {
-      const pages = meta.printPages.slice(batch * PRINT_BATCH, (batch + 1) * PRINT_BATCH);
-      await printJob({ doc: pdfRef.current.doc, pages, meta, counterTag: claim.counter_tag, shopId: claim.vendor_account_id });
-      setPrinted((n) => n + 1);
-      setBatch((b) => (b + 1) % batches);
+      await printJob({ ...choice, doc: pdfRef.current.doc, pages: meta.printPages, copies: meta.copies, text: purpose, progress });
+      onPrinted(claim.counter_tag, choice.printer, progress.title);
+      await wipe('Sent to the printer');
     } catch (e) {
-      setMessage(`Print problem: ${e.message}`);
+      if (closingRef.current) onPrinted(claim.counter_tag, choice.printer, progress.title);
+      else {
+        setMessage(`Print problem: ${e.message}`);
+        setPhase('ready');
+      }
     } finally {
       setPaused(false);
-      if (!closingRef.current) setPhase('ready');
     }
-  }, [phase, meta, batch, batches, claim]);
+  }
 
   useEffect(() => {
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(e.key.toLowerCase())) {
-        e.preventDefault();
-        if (e.key.toLowerCase() === 'p') doPrint();
-      }
+      if ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(e.key.toLowerCase())) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [doPrint]);
+  }, []);
 
   async function extend() {
     try {
@@ -188,13 +206,12 @@ export default function VendorSession({ claim, onClosed }) {
       <section className={`shredded-banner ${phase}`}>
         <h2>{phase === 'shredded' ? 'Document Shredded — Buffers Cleared' : 'Local buffers cleared'}</h2>
         <p>{message}</p>
-        <p className="hint">Best-effort wipe of app buffers. The guarantee is the deleted ciphertext plus the destroyed keys.</p>
+        <p className="hint">Best-effort wipe of app buffers. The relay’s copy and the key are gone.</p>
       </section>
     );
   }
 
   const pages = meta?.printPages ?? [];
-  const batchPages = pages.slice(batch * PRINT_BATCH, (batch + 1) * PRINT_BATCH);
   return (
     <section className="session" onContextMenu={(e) => e.preventDefault()}>
       <aside className="session-meta">
@@ -214,11 +231,10 @@ export default function VendorSession({ claim, onClosed }) {
             {meta.duplex && <li className="strong">DOUBLE-SIDED</li>}
             <li>{meta.privacy_mode === 'full_blind' ? 'FULL BLIND' : 'SAFE PREVIEW'}</li>
             <li>{meta.watermark === null ? 'NO WATERMARK' : `Purpose: ${meta.watermark}`}</li>
-            <li>Print dialogs opened: {printed}</li>
           </ul>
         )}
-        <button className="primary big" onClick={doPrint} disabled={phase !== 'ready'}>
-          {phase === 'fetching' ? 'Fetching…' : phase === 'decrypting' ? 'Decrypting…' : phase === 'printing' ? 'Printing…' : batches > 1 ? `Print pages ${batchPages[0]}–${batchPages.at(-1)} (${batch + 1}/${batches})` : 'Print'}
+        <button className="primary big" onClick={() => setChoosing(true)} disabled={phase !== 'ready'}>
+          {{ fetching: 'Fetching…', decrypting: 'Decrypting…', printing: 'Printing…', ready: 'Print' }[phase]}
         </button>
         <button className="secondary" onClick={extend} disabled={extensionUsed}>
           +2:00
@@ -244,6 +260,15 @@ export default function VendorSession({ claim, onClosed }) {
         )}
         <div className="screen-pages" ref={screenRef} />
       </div>
+      {choosing && (
+        <PrintModal
+          meta={meta}
+          lastPrinter={lastPrinter}
+          resumeText={progress.sent > 0 ? `Part ${progress.sent} of ${progress.total} was already sent. Printing continues with the rest.` : ''}
+          onPrint={print}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {paused && (
         <div className="blackout" onClick={() => setPaused(false)}>
           <h2>Session Paused</h2>

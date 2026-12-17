@@ -84,9 +84,8 @@ class JsonDb:
 
 
 class DiskBlobs:
-    def __init__(self, root: Path, public_base: str):
+    def __init__(self, root: Path):
         self.root = root
-        self.public_base = public_base
         self.key = secrets.token_bytes(32)
         root.mkdir(parents=True, exist_ok=True)
 
@@ -110,7 +109,7 @@ class DiskBlobs:
             "size": str(size),
         }
         fields["signature"] = self.sign("put", key, sha256_b64, size, exp)
-        return {"url": f"{self.public_base}/_blob/upload", "fields": fields}
+        return {"url": "/_blob/upload", "fields": fields}
 
     def accept_upload(self, fields: dict[str, str], data: bytes) -> str | None:
         try:
@@ -131,7 +130,7 @@ class DiskBlobs:
 
     def presign_get(self, key: str, expires_in: int) -> str:
         exp = int(time.time()) + expires_in
-        return f"{self.public_base}/_blob/get?" + urlencode({"key": key, "expires": exp, "signature": self.sign("get", key, exp)})
+        return "/_blob/get?" + urlencode({"key": key, "expires": exp, "signature": self.sign("get", key, exp)})
 
     def read_signed(self, key: str, exp: int, sig: str) -> bytes | None | str:
         if exp < time.time() or not hmac.compare_digest(self.sign("get", key, exp), sig):
@@ -187,9 +186,9 @@ def start_reconciler(vault: Vault, every_seconds: float) -> None:
     threading.Thread(target=loop, daemon=True).start()
 
 
-def local_vault(data_dir: Path, public_base: str) -> tuple[Vault, JsonDb, DiskBlobs]:
+def local_vault(data_dir: Path) -> tuple[Vault, JsonDb, DiskBlobs]:
     db = JsonDb(data_dir / "state.json")
-    blobs = DiskBlobs(data_dir / "blobs", public_base)
+    blobs = DiskBlobs(data_dir / "blobs")
     scheduler = TimerScheduler()
     vault = Vault(db, blobs, scheduler)
     scheduler.vault = vault

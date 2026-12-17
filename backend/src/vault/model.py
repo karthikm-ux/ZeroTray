@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 PROTOCOL = "ZFPV-1"
 QR_TTL = 120
+QR_GRACE = 90
 UPLOAD_POST_TTL = 60
 DOWNLOAD_GET_TTL = 30
 WAIT_TTL = 900
@@ -30,6 +31,7 @@ NON_TERMINAL = ("CREATED", "HANDED_OFF", "CLAIMED", "FETCHED")
 VENDOR_HELD = ("CLAIMED", "FETCHED")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+PAIRING_TAG_RE = re.compile(r"^[A-Z0-9]{3}-[A-Z0-9]{3}$")
 IDEM_KEY_RE = re.compile(r"^[A-Za-z0-9-]{16,64}$")
 PAGE_RANGE_RE = re.compile(r"^\d{1,2}(-\d{1,2})?(,\d{1,2}(-\d{1,2})?)*$")
 

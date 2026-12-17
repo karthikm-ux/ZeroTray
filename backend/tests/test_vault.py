@@ -29,10 +29,33 @@ def test_qr_is_single_use_and_bound_server_side(env):
     qr, created = scan(vault)
     assert created["vendor_account_id"] == "sharma-xerox"
     assert err(vault.create_session, {"shop_session_id": qr["shop_session_id"]}) == (410, "qr_expired")
-    newer = vault.open_qr("sub-a", {"vendor_pub": pub()})
-    older = vault.open_qr("sub-a", {"vendor_pub": pub()})
-    assert err(vault.create_session, {"shop_session_id": newer["shop_session_id"]}) == (410, "qr_expired")
-    assert vault.create_session({"shop_session_id": older["shop_session_id"]})["counter_tag"] != created["counter_tag"]
+    before_restart = vault.open_qr("sub-a", {"vendor_pub": pub()})
+    after_restart = vault.open_qr("sub-a", {"vendor_pub": pub(), "reset": True})
+    assert err(vault.create_session, {"shop_session_id": before_restart["shop_session_id"]}) == (410, "qr_expired")
+    assert vault.create_session({"shop_session_id": after_restart["shop_session_id"]})["vendor_pub"]
+
+
+def test_rotated_qr_still_works_for_a_slow_customer(env, monkeypatch):
+    vault, _, _ = env
+    scanned = vault.open_qr("sub-a", {"vendor_pub": pub()})
+    too_slow = vault.open_qr("sub-a", {"vendor_pub": pub()})
+    vault.open_qr("sub-a", {"vendor_pub": pub()})
+    monkeypatch.setattr("vault.service.now", lambda: scanned["expires_at"] + 80)
+    assert vault.create_session({"shop_session_id": scanned["shop_session_id"]})["pairing_tag"] == scanned["pairing_tag"]
+    monkeypatch.setattr("vault.service.now", lambda: too_slow["expires_at"] + 91)
+    assert err(vault.create_session, {"shop_session_id": too_slow["shop_session_id"]}) == (410, "qr_expired")
+
+
+def test_shop_code_finds_the_live_qr_only(env):
+    vault, _, _ = env
+    key = pub()
+    qr = vault.open_qr("sub-a", {"vendor_pub": key})
+    found = vault.lookup_code(qr["pairing_tag"])
+    assert (found["shop_session_id"], found["vendor_pub"], found["shop_name"]) == (qr["shop_session_id"], key, "Sharma Xerox")
+    assert err(vault.lookup_code, "code#x") == (400, "invalid_code")
+    assert err(vault.lookup_code, "000-000") == (404, "unknown_code")
+    vault.create_session({"shop_session_id": found["shop_session_id"]})
+    assert err(vault.lookup_code, qr["pairing_tag"]) == (410, "qr_expired")
 
 
 def test_full_lifecycle_with_immediate_cloud_delete(env):

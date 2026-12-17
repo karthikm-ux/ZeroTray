@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useState } from 'react';
+import { PAPERS } from './pdf/printCanvas.js';
+
+export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onClose }) {
+  const [printers, setPrinters] = useState(null);
+  const [printer, setPrinter] = useState('');
+  const [color, setColor] = useState(meta.color_mode === 'color');
+  const [duplex, setDuplex] = useState(meta.duplex);
+  const [paper, setPaper] = useState('A4');
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    setError('');
+    setPrinters(null);
+    try {
+      const found = await window.kaagaz.printers();
+      setPrinters(found);
+      setPrinter((found.find((p) => p.name === lastPrinter) ?? found[0])?.name ?? '');
+    } catch (e) {
+      setPrinters([]);
+      setError(`Could not check the printers: ${e.message}`);
+    }
+  }, [lastPrinter]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return (
+    <div className="modal-back">
+      <form
+        className="modal"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onPrint({ printer, color, duplex, paper });
+        }}
+      >
+        <h2>Print</h2>
+        <div className="locked">
+          <div>
+            <span>Copies · set by customer</span>
+            <strong>{meta.copies}</strong>
+          </div>
+          <div>
+            <span>Pages · set by customer</span>
+            <strong>{meta.page_range}</strong>
+          </div>
+        </div>
+        <label>
+          Printer
+          <select required value={printer} onChange={(e) => setPrinter(e.target.value)} disabled={!printers?.length}>
+            {printers === null && <option value="">Looking for printers…</option>}
+            {printers?.length === 0 && <option value="">No printer found</option>}
+            {printers?.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.displayName}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="hint">PDF, OneNote, XPS and fax printers are hidden.</p>
+        <div className="grid">
+          <label>
+            Colour
+            <select value={color ? 'color' : 'bw'} onChange={(e) => setColor(e.target.value === 'color')}>
+              <option value="bw">Black & white</option>
+              <option value="color">Colour</option>
+            </select>
+          </label>
+          <label>
+            Paper
+            <select value={paper} onChange={(e) => setPaper(e.target.value)}>
+              {Object.keys(PAPERS).map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={duplex} onChange={(e) => setDuplex(e.target.checked)} /> Double-sided
+        </label>
+        {resumeText && <p className="error">{resumeText}</p>}
+        {error && <p className="error">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="secondary" onClick={refresh}>
+            Refresh
+          </button>
+          <button type="submit" className="primary" disabled={!printer}>
+            Print now
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
