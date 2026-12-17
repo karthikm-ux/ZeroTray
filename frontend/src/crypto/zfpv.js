@@ -24,6 +24,11 @@ export async function sha256Base64(data) {
   return b64encode(await crypto.subtle.digest('SHA-256', data));
 }
 
+export async function keyFingerprint(raw65) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw65)).subarray(0, 8);
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+}
+
 export async function deriveKEK(privateKey, peerPublicKey, salt, ctx) {
   const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: peerPublicKey }, privateKey, 256));
   try {

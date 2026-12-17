@@ -2,17 +2,17 @@ import base64
 import json
 import time
 
-from vault.aws import vault_from_env
-from vault.router import dispatch
+from zerotray.aws import zerotray_from_env
+from zerotray.router import dispatch
 
-_vault = None
+_zerotray = None
 
 
-def vault():
-    global _vault
-    if _vault is None:
-        _vault = vault_from_env()
-    return _vault
+def zerotray():
+    global _zerotray
+    if _zerotray is None:
+        _zerotray = zerotray_from_env()
+    return _zerotray
 
 
 def log(event: str, result: object, started: float, session_ref: str = "") -> None:
@@ -32,7 +32,7 @@ def api(event: dict, _context: object) -> dict:
         body = base64.b64decode(body)
     path = event["rawPath"]
     status, payload = dispatch(
-        vault(),
+        zerotray(),
         http["method"],
         path,
         event.get("headers") or {},
@@ -51,13 +51,13 @@ def api(event: dict, _context: object) -> dict:
 
 def shred(event: dict, _context: object) -> dict:
     started = time.time()
-    result = vault().expire(event["session_id"])
+    result = zerotray().expire(event["session_id"])
     log("scheduled_expire", result["status"], started, event["session_id"][:8])
     return result
 
 
 def reconcile(_event: dict, _context: object) -> dict:
     started = time.time()
-    done = vault().reconcile()
+    done = zerotray().reconcile()
     log("reconcile", done, started)
     return {"reconciled": done}

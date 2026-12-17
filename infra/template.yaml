@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: ZeroTray
+Description: ZeroTray - zero-knowledge printing for print shops (ZFPV-1)
 
 Parameters:
   AppOrigin:
@@ -18,23 +18,27 @@ Globals:
     CodeUri: ../backend/src/
     Environment:
       Variables:
-        SHOPS_TABLE: !Ref ShopsTable
-        JOBS_TABLE: !Ref JobsTable
+        VENDORS_TABLE: !Ref VendorsTable
+        VENDOR_SESSIONS_TABLE: !Ref VendorSessionsTable
+        PRINT_SESSIONS_TABLE: !Ref PrintSessionsTable
+        IDEMPOTENCY_TABLE: !Ref IdempotencyTable
         BLOB_BUCKET: !Ref BlobBucket
         SCHEDULE_GROUP: !Ref ShredScheduleGroup
         SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+        SCHEDULER_DLQ_ARN: !GetAtt ShredDeadLetterQueue.Arn
         SHRED_LAMBDA_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-shred
 
 Resources:
   BlobKey:
     Type: AWS::KMS::Key
     Properties:
-      Description: SSE-KMS for vault ciphertext blobs (defense in depth; payload is client-encrypted)
+      Description: SSE-KMS for ZeroTray ciphertext blobs (defence in depth; payload is already client-encrypted)
       EnableKeyRotation: true
       KeyPolicy:
         Version: "2012-10-17"
         Statement:
-          - Effect: Allow
+          - Sid: AccountAdminAndIamDelegation
+            Effect: Allow
             Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
             Action: kms:*
             Resource: "*"
@@ -57,17 +61,17 @@ Resources:
             BucketKeyEnabled: true
       LifecycleConfiguration:
         Rules:
-          - Id: hard-floor-expire-jobs
+          - Id: hard-floor-expire-sessions
             Status: Enabled
-            Prefix: jobs/
+            Prefix: sessions/
             ExpirationInDays: 1
             AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins: [!Ref AppOrigin, !Ref LocalDevOrigin]
-            AllowedMethods: [GET, POST, PUT]
+            AllowedMethods: [GET, POST]
             AllowedHeaders: ["*"]
-            ExposedHeaders: [ETag]
+            ExposedHeaders: [ETag, x-amz-checksum-sha256]
             MaxAge: 3000
 
   BlobBucketPolicy:
@@ -84,30 +88,84 @@ Resources:
             Resource: [!GetAtt BlobBucket.Arn, !Sub "${BlobBucket.Arn}/*"]
             Condition: { Bool: { aws:SecureTransport: "false" } }
 
-  ShopsTable:
+  VendorsTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions: [{ AttributeName: shopId, AttributeType: S }]
-      KeySchema: [{ AttributeName: shopId, KeyType: HASH }]
+      AttributeDefinitions: [{ AttributeName: sub, AttributeType: S }]
+      KeySchema: [{ AttributeName: sub, KeyType: HASH }]
 
-  JobsTable:
+  VendorSessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: shop_session_id, AttributeType: S }]
+      KeySchema: [{ AttributeName: shop_session_id, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  PrintSessionsTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - { AttributeName: shopId, AttributeType: S }
-        - { AttributeName: jobId, AttributeType: S }
-      KeySchema:
-        - { AttributeName: shopId, KeyType: HASH }
-        - { AttributeName: jobId, KeyType: RANGE }
-      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
-      StreamSpecification: { StreamViewType: KEYS_ONLY }
+        - { AttributeName: session_id, AttributeType: S }
+        - { AttributeName: gsi1pk, AttributeType: S }
+        - { AttributeName: gsi1sk, AttributeType: S }
+        - { AttributeName: gsi2pk, AttributeType: S }
+        - { AttributeName: gsi2sk, AttributeType: S }
+      KeySchema: [{ AttributeName: session_id, KeyType: HASH }]
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - { AttributeName: gsi1pk, KeyType: HASH }
+            - { AttributeName: gsi1sk, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: gsi2
+          KeySchema:
+            - { AttributeName: gsi2pk, KeyType: HASH }
+            - { AttributeName: gsi2sk, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  IdempotencyTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: idempotency_pk, AttributeType: S }]
+      KeySchema: [{ AttributeName: idempotency_pk, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  VendorUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-vendors
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+      Policies:
+        PasswordPolicy: { MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: true }
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{ Name: admin_only, Priority: 1 }]
+
+  VendorUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref VendorUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      IdTokenValidity: 12
+      AccessTokenValidity: 12
+      TokenValidityUnits: { IdToken: hours, AccessToken: hours }
 
   ShredScheduleGroup:
     Type: AWS::Scheduler::ScheduleGroup
     Properties:
       Name: !Sub ${AWS::StackName}-shred
+
+  ShredDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
 
   SchedulerRole:
     Type: AWS::IAM::Role
@@ -120,28 +178,58 @@ Resources:
             Action: sts:AssumeRole
             Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
       Policies:
-        - PolicyName: invoke-shred
+        - PolicyName: invoke-shred-and-dlq
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-shred
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt ShredDeadLetterQueue.Arn
 
-  ApiFunction:
+  CustomerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${AWS::StackName}-api
-      Handler: vault.lambdas.api
+      FunctionName: !Sub ${AWS::StackName}-customer
+      Handler: zerotray.lambdas.api
       Policies:
-        - DynamoDBCrudPolicy: { TableName: !Ref ShopsTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref JobsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref VendorSessionsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref PrintSessionsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref IdempotencyTable }
         - Statement:
             - Effect: Allow
               Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
-              Resource: !Sub "${BlobBucket.Arn}/jobs/*"
+              Resource: !Sub "${BlobBucket.Arn}/sessions/*"
             - Effect: Allow
-              Action: [kms:Encrypt, kms:Decrypt, kms:GenerateDataKey]
+              Action: [kms:GenerateDataKey, kms:Decrypt]
+              Resource: !GetAtt BlobKey.Arn
+            - Effect: Allow
+              Action: scheduler:DeleteSchedule
+              Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ShredScheduleGroup}/*
+      Events:
+        CreateSession: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /sessions } }
+        UploadUrl: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/sessions/{id}/upload-url" } }
+        Handoff: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/sessions/{id}/handoff" } }
+        Status: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: "/sessions/{id}/status" } }
+        Shred: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/sessions/{id}/shred" } }
+
+  VendorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-vendor
+      Handler: zerotray.lambdas.api
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref VendorsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref VendorSessionsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref PrintSessionsTable }
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:DeleteObject]
+              Resource: !Sub "${BlobBucket.Arn}/sessions/*"
+            - Effect: Allow
+              Action: [kms:GenerateDataKey, kms:Decrypt]
               Resource: !GetAtt BlobKey.Arn
             - Effect: Allow
               Action: [scheduler:CreateSchedule, scheduler:DeleteSchedule]
@@ -150,130 +238,87 @@ Resources:
               Action: iam:PassRole
               Resource: !GetAtt SchedulerRole.Arn
       Events:
-        ShopsRegisterPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /shops/register
-        ShopsShopidPubkeyGet:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /shops/{shopId}/pubkey
-        ShopsShopidQueueGet:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /shops/{shopId}/queue
-        JobsPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs
-        JobsJobidUploadedPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/uploaded
-        JobsJobidWrapPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/wrap
-        JobsJobidClaimPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/claim
-        JobsJobidExtendPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/extend
-        JobsJobidPrintedPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/printed
-        JobsJobidRejectPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/reject
-        JobsJobidShredPost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /jobs/{jobId}/shred
-        JobsJobidStatusGet:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /jobs/{jobId}/status
+        OpenQr: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /vendor/sessions, Auth: { Authorizer: CognitoJwt } } }
+        Jobs: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /vendor/jobs, Auth: { Authorizer: CognitoJwt } } }
+        VendorStatus: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: "/vendor/sessions/{id}", Auth: { Authorizer: CognitoJwt } } }
+        Claim: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/claim", Auth: { Authorizer: CognitoJwt } } }
+        ConfirmFetch: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/confirm-fetch", Auth: { Authorizer: CognitoJwt } } }
+        Extend: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/extend", Auth: { Authorizer: CognitoJwt } } }
+        Reject: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/reject", Auth: { Authorizer: CognitoJwt } } }
+        VendorShred: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/shred", Auth: { Authorizer: CognitoJwt } } }
 
   ShredFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub ${AWS::StackName}-shred
-      Handler: vault.lambdas.shred
+      Handler: zerotray.lambdas.shred
       Policies:
-        - DynamoDBCrudPolicy: { TableName: !Ref JobsTable }
-        - DynamoDBReadPolicy: { TableName: !Ref ShopsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref PrintSessionsTable }
         - Statement:
             - Effect: Allow
               Action: s3:DeleteObject
-              Resource: !Sub "${BlobBucket.Arn}/jobs/*"
+              Resource: !Sub "${BlobBucket.Arn}/sessions/*"
+            - Effect: Allow
+              Action: scheduler:DeleteSchedule
+              Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ShredScheduleGroup}/*
+
+  ReconcileFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-reconcile
+      Handler: zerotray.lambdas.reconcile
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref PrintSessionsTable }
+        - Statement:
+            - Effect: Allow
+              Action: s3:DeleteObject
+              Resource: !Sub "${BlobBucket.Arn}/sessions/*"
             - Effect: Allow
               Action: scheduler:DeleteSchedule
               Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ShredScheduleGroup}/*
       Events:
-        TtlBackstop:
-          Type: DynamoDB
+        Sweep:
+          Type: ScheduleV2
           Properties:
-            Stream: !GetAtt JobsTable.StreamArn
-            StartingPosition: LATEST
-            BatchSize: 25
-            FilterCriteria:
-              Filters:
-                - Pattern: '{"eventName":["REMOVE"],"userIdentity":{"type":["Service"],"principalId":["dynamodb.amazonaws.com"]}}'
+            ScheduleExpression: rate(15 minutes)
 
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      Auth:
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${VendorUserPool}
+              audience: [!Ref VendorUserPoolClient]
       CorsConfiguration:
         AllowOrigins: [!Ref AppOrigin, !Ref LocalDevOrigin]
         AllowMethods: [GET, POST, OPTIONS]
-        AllowHeaders: [content-type, x-vendor-secret]
+        AllowHeaders: [authorization, content-type, x-customer-token, x-idempotency-key]
         MaxAge: 600
       DefaultRouteSettings:
         ThrottlingRateLimit: 20
         ThrottlingBurstLimit: 40
       RouteSettings:
-        "GET /shops/{shopId}/queue":
+        "GET /vendor/jobs":
           ThrottlingRateLimit: 50
           ThrottlingBurstLimit: 100
-        "POST /jobs":
+        "POST /sessions":
           ThrottlingRateLimit: 5
           ThrottlingBurstLimit: 10
 
 Outputs:
   ApiUrl:
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
-  ShopsTable:
-    Value: !Ref ShopsTable
-  JobsTable:
-    Value: !Ref JobsTable
+  UserPoolId:
+    Value: !Ref VendorUserPool
+  UserPoolClientId:
+    Value: !Ref VendorUserPoolClient
+  VendorsTable:
+    Value: !Ref VendorsTable
   BlobBucket:
     Value: !Ref BlobBucket
+  BlobOrigin:
+    Value: !Sub https://${BlobBucket}.s3.${AWS::Region}.amazonaws.com

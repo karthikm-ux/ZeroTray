@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { physicalPrinters } from './printers.js';
+
+const names = (list) => list.map((p) => p.name);
+const windows = (details) =>
+  physicalPrinters(details.map((d) => ({ name: d.Name, displayName: d.Name })), 'win32', async () => details).then(names);
+
+describe('physicalPrinters', () => {
+  it('keeps real printers, including ones whose drivers mention XPS', async () => {
+    const real = [
+      { Name: 'HP LaserJet Pro', DriverName: 'HP Universal Printing PCL 6', PortName: 'USB001' },
+      { Name: 'Counter', DriverName: 'Canon Generic Plus UFR II V4 XPS Class', PortName: '192.168.1.40' },
+      { Name: '\\\\SHOP-PC\\Epson L3150', DriverName: 'EPSON L3150 Series', PortName: 'WSD-7f3a' },
+      { Name: 'Old dot matrix', DriverName: 'EPSON LQ-310', PortName: 'LPT1:' },
+    ];
+    expect(await windows(real)).toEqual(real.map((p) => p.Name));
+  });
+
+  it('hides every virtual printer, even when it was renamed', async () => {
+    const virtual = [
+      { Name: 'Microsoft Print to PDF', DriverName: 'Microsoft Print To PDF', PortName: 'PORTPROMPT:' },
+      { Name: 'HP LaserJet 1020', DriverName: 'Microsoft Print To PDF', PortName: 'PORTPROMPT:' },
+      { Name: 'Canon', DriverName: 'HP Universal Printing PCL 6', PortName: 'FILE:' },
+      { Name: 'Brother', DriverName: 'Generic / Text Only', PortName: 'C:\\out\\job.prn' },
+      { Name: 'Shop', DriverName: 'HP Universal Printing PS', PortName: 'USB001,nul:' },
+      { Name: 'Remote', DriverName: 'Remote Desktop Easy Print', PortName: 'TS001' },
+      { Name: 'Microsoft XPS Document Writer', DriverName: 'Microsoft XPS Document Writer v4', PortName: 'PORTPROMPT:' },
+      { Name: 'OneNote (Desktop)', DriverName: 'Send to Microsoft OneNote 16 Driver', PortName: 'nul:' },
+      { Name: 'Fax', DriverName: 'Microsoft Shared Fax Driver', PortName: 'SHRFAX:' },
+    ];
+    expect(await windows(virtual)).toEqual([]);
+  });
+
+  it('hides a printer Windows gives no details for, and fails if details cannot be read', async () => {
+    const found = [{ name: 'Mystery', displayName: 'Mystery' }];
+    expect(await physicalPrinters(found, 'win32', async () => [])).toEqual([]);
+    await expect(physicalPrinters(found, 'win32', async () => Promise.reject(new Error('blocked')))).rejects.toThrow('blocked');
+  });
+});

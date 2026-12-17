@@ -1,6 +1,7 @@
 const PURPOSES = ['FOR SIM KYC ONLY', 'FOR COLLEGE ADMISSION', 'FOR BANK KYC ONLY', 'FOR TRAVEL ID ONLY', 'FOR JOB APPLICATION ONLY'];
 
 export const DEFAULT_SETTINGS = {
+  add_watermark: true,
   watermark: PURPOSES[0],
   copies: 1,
   duplex: false,
@@ -15,15 +16,21 @@ export default function PrintSettings({ settings, onChange }) {
     <>
       <h2>Print settings</h2>
       <div className="grid">
-        <label>
-          Purpose (printed across every page)
-          <input required list="purposes" maxLength={48} value={settings.watermark} onChange={set('watermark')} />
-          <datalist id="purposes">
-            {PURPOSES.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
+        <label className="check">
+          <input type="checkbox" checked={settings.add_watermark} onChange={set('add_watermark')} /> Watermark printed pages
         </label>
+        {!settings.add_watermark && <p className="warn">Without it, a copied print can’t be traced to this shop, date or purpose. Keep it on for ID cards and bank papers.</p>}
+        {settings.add_watermark && (
+          <label>
+            Purpose (printed across every page)
+            <input required list="purposes" maxLength={48} value={settings.watermark} onChange={set('watermark')} />
+            <datalist id="purposes">
+              {PURPOSES.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          </label>
+        )}
         <label>
           Pages
           <input required value={settings.page_range} onChange={set('page_range')} pattern="\d{1,2}(-\d{1,2})?(,\d{1,2}(-\d{1,2})?)*" />

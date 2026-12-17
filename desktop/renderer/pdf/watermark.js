@@ -1,9 +1,9 @@
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-export function watermarkText(purpose, counterTag, shopId, when = new Date()) {
+export function watermarkText(parts, when = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   const stamp = `${pad(when.getDate())}-${MONTHS[when.getMonth()]}-${when.getFullYear()} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
-  return `${purpose} • #${counterTag} • ${shopId} • ${stamp}`;
+  return [...parts, stamp].join(' • ');
 }
 
 export function stampWatermark(canvas, text) {
