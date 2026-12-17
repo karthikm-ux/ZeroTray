@@ -1,0 +1,40 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 568 >>
+stream
+BT /F1 20 Tf 72 760 Td (Government of India  -  SAMPLE / FAKE DATA) Tj ET
+BT /F1 14 Tf 72 720 Td (Name: Asha Verma) Tj ET
+BT /F1 14 Tf 72 700 Td (DOB: 01/01/1990) Tj ET
+BT /F1 14 Tf 72 660 Td (Aadhaar No: 2345 6789 0123) Tj ET
+BT /F1 14 Tf 72 640 Td (PAN: ABCDE1234F) Tj ET
+BT /F1 14 Tf 72 620 Td (Mobile: +91 98765 43210) Tj ET
+BT /F1 14 Tf 72 600 Td (Email: asha.verma@example.com) Tj ET
+BT /F1 14 Tf 72 580 Td (Bank IFSC: SBIN0001234   A/c: 123456789012345) Tj ET
+BT /F1 12 Tf 72 520 Td (This document is a demo for ZeroTray. None of these numbers are real.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000859 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+929
+%%EOF
