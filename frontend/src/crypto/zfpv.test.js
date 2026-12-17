@@ -159,6 +159,8 @@ describe('negative suite', () => {
     const huge = { ...META, regions: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [i + 1, Array(6).fill([0.123456, 0.123456, 0.123456, 0.123456])])) };
     expect(() => packEnvelope(huge, PDF)).toThrow(EnvelopeError);
     expect(() => packEnvelope({ ...META, extra: 1 }, PDF)).toThrow(EnvelopeError);
+    expect(() => packEnvelope({ ...META, watermark: '' }, PDF)).toThrow(EnvelopeError);
+    expect(unpackEnvelope(packEnvelope({ ...META, watermark: null }, PDF)).meta.watermark).toBeNull();
     expect(() => packEnvelope(META, new TextEncoder().encode('<html>'))).toThrow(EnvelopeError);
   });
 

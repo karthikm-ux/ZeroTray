@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 function csp(apiBase, cognitoRegion, blobOrigin) {
-  const api = new URL(apiBase).origin;
+  const api = apiBase.startsWith('/') ? '' : new URL(apiBase).origin;
   const cognito = cognitoRegion ? ` https://cognito-idp.${cognitoRegion}.amazonaws.com` : '';
   return [
     "default-src 'self'",
@@ -32,5 +32,9 @@ export default defineConfig(({ mode }) => {
     ],
     build: { sourcemap: false },
     test: { environment: 'node' },
+    server: {
+      allowedHosts: ['.trycloudflare.com'],
+      proxy: { '/api': { target: 'http://localhost:8787', rewrite: (p) => p.replace(/^\/api/, '') } },
+    },
   };
 });

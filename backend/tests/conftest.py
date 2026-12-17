@@ -5,9 +5,9 @@ import uuid
 
 import pytest
 
-from vault.local import DiskBlobs, JsonDb
-from vault.model import VENDORS
-from vault.service import Vault
+from zerotray.local import DiskBlobs, JsonDb
+from zerotray.model import VENDORS
+from zerotray.service import ZeroTray
 
 
 class RecordingScheduler:
@@ -30,7 +30,7 @@ def moto_db():
     mock.start()
     import boto3
 
-    from vault.aws import DynamoDb
+    from zerotray.aws import DynamoDb
 
     client = boto3.client("dynamodb")
     names = {t: f"test-{t}" for t in ("vendors", "vendor_sessions", "print_sessions", "idempotency")}
@@ -73,12 +73,12 @@ def env(request, tmp_path):
         db = JsonDb(tmp_path / "state.json")
     else:
         db, mock = moto_db()
-    blobs = DiskBlobs(tmp_path / "blobs", "http://test")
+    blobs = DiskBlobs(tmp_path / "blobs")
     sched = RecordingScheduler()
-    vault = Vault(db, blobs, sched)
+    zerotray = ZeroTray(db, blobs, sched)
     db.put(VENDORS, {"sub": "sub-a", "vendor_account_id": "sharma-xerox", "shop_name": "Sharma Xerox"})
     db.put(VENDORS, {"sub": "sub-b", "vendor_account_id": "other-shop", "shop_name": "Other"})
-    yield vault, blobs, sched
+    yield zerotray, blobs, sched
     if mock:
         mock.stop()
 
@@ -94,10 +94,10 @@ def b64u(n: int) -> str:
 META = {"pages": 2, "copies": 1, "duplex": False, "color_mode": "bw", "privacy_mode": "full_blind"}
 
 
-def upload(vault, blobs, created, data=b"x" * 64):
+def upload(zerotray, blobs, created, data=b"x" * 64):
     sha = base64.b64encode(hashlib.sha256(data).digest()).decode()
     body = {"ciphertext_sha256": sha, "size": len(data), **META}
-    post = vault.upload_url(created["customer_token"], created["session_id"], body)["upload"]
+    post = zerotray.upload_url(created["customer_token"], created["session_id"], body)["upload"]
     assert blobs.accept_upload(post["fields"], data) is None
     return sha
 

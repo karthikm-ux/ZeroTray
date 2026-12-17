@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Print ID cards, tickets and admit cards at any shop without leaving the file behind." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <title>ZeroTray: print without leaving the file behind</title>
+    <style>
+      :root { --ink: #0f172a; --muted: #475569; --line: #dbe3ec; --paper: #fff; --ground: #f1f5f9; --brand: #0369a1; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--ground); color: var(--ink); font: 1.05rem/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif; }
+      .wrap { max-width: 1040px; margin-inline: auto; padding-inline: 1.25rem; }
+      header { display: flex; justify-content: space-between; align-items: center; padding-block: 1.25rem; }
+      header strong { font-size: 1.3rem; }
+      a { color: var(--brand); }
+      h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); line-height: 1.08; letter-spacing: -0.03em; max-width: 15ch; margin: 0 0 1rem; text-wrap: balance; }
+      h2 { font-size: 1.6rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 1rem; }
+      h3 { margin: 0 0 0.3rem; font-size: 1.1rem; }
+      p { margin: 0 0 1rem; max-width: 62ch; }
+      .hero { padding-block: 3rem 4rem; }
+      .hero p { font-size: 1.2rem; color: var(--muted); }
+      .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1.6rem; }
+      .button { padding: 0.85rem 1.4rem; border-radius: 10px; font-weight: 650; text-decoration: none; border: 1px solid var(--brand); }
+      .button.main { background: var(--brand); color: #fff; }
+      .button:hover { filter: brightness(0.93); }
+      a:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
+      section.band { background: var(--paper); border-block: 1px solid var(--line); padding-block: 3rem; }
+      .two, .steps { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+      .steps { list-style: none; counter-reset: step; padding: 0; margin: 0; gap: 1.6rem; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+      .steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: 0.8rem; }
+      .steps li::before { content: counter(step); font-weight: 750; color: var(--brand); }
+      .steps p, .two p { color: var(--muted); }
+      .plain { padding-block: 3rem; }
+      footer { padding-block: 2rem 3rem; color: var(--muted); font-size: 0.95rem; }
+    </style>
+  </head>
+  <body>
+    <header class="wrap">
+      <strong>ZeroTray</strong>
+      <a href="#shops">For print shops</a>
+    </header>
+
+    <main>
+      <div class="wrap hero">
+        <h1>Print your ID without leaving the file behind</h1>
+        <p>At most print shops you send your Aadhaar or admit card over WhatsApp or a pen drive, and the copy stays there. ZeroTray locks it on your phone, prints it, then deletes it.</p>
+        <div class="actions">
+          <a class="button main" data-link="app" href="#">Print a document</a>
+          <a class="button" data-link="app" data-path="/early" href="#">Pack before you travel</a>
+        </div>
+      </div>
+
+      <section class="band">
+        <div class="wrap">
+          <h2>How it works</h2>
+          <ol class="steps">
+            <li>
+              <h3>Scan the shop’s QR</h3>
+              <p>No account and no app. You can type the shop’s code instead.</p>
+            </li>
+            <li>
+              <h3>Choose a PDF or photos</h3>
+              <p>They are encrypted on your phone before anything is sent.</p>
+            </li>
+            <li>
+              <h3>The shop prints it</h3>
+              <p>The shopkeeper sees a blurred page, and can’t change how many copies you asked for.</p>
+            </li>
+            <li>
+              <h3>It’s deleted</h3>
+              <p>The file is cleared once it goes to the printer. You can also delete it from your phone at any time.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <div class="wrap plain two">
+        <section>
+          <h2>Travelling or sitting an exam?</h2>
+          <p>Pack your ticket, ID or admit card at home. It stays locked on your phone until you reach a ZeroTray shop, so there’s nothing to search for at the counter.</p>
+        </section>
+        <section>
+          <h2>What it can’t do</h2>
+          <p>Nobody can un-print paper. A dishonest shop could still photograph or photocopy the page, so keep the watermark on for ID cards. It shows the shop, the date and the purpose.</p>
+        </section>
+      </div>
+
+      <section class="band" id="shops">
+        <div class="wrap">
+          <h2>For print shops</h2>
+          <p>Install ZeroTray on the Windows PC connected to your printer. Jobs arrive in a queue, print without extra dialogs, and the app updates itself.</p>
+          <div class="actions">
+            <a class="button main" data-link="installer" href="#">Download for Windows</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">ZeroTray is a hackathon project. Try it with sample documents first.</footer>
+    <script src="config.js"></script>
+    <script>
+      document.querySelectorAll('[data-link]').forEach((a) => {
+        a.href = window.ZEROTRAY[a.dataset.link] + (a.dataset.path || '');
+      });
+    </script>
+  </body>
+</html>

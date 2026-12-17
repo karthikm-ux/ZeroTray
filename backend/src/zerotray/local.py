@@ -9,8 +9,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from vault.model import KEYS, ConditionFailed
-from vault.service import Vault
+from zerotray.model import KEYS, ConditionFailed
+from zerotray.service import ZeroTray
 
 
 def check(item: dict | None, op: dict) -> bool:
@@ -84,9 +84,8 @@ class JsonDb:
 
 
 class DiskBlobs:
-    def __init__(self, root: Path, public_base: str):
+    def __init__(self, root: Path):
         self.root = root
-        self.public_base = public_base
         self.key = secrets.token_bytes(32)
         root.mkdir(parents=True, exist_ok=True)
 
@@ -110,7 +109,7 @@ class DiskBlobs:
             "size": str(size),
         }
         fields["signature"] = self.sign("put", key, sha256_b64, size, exp)
-        return {"url": f"{self.public_base}/_blob/upload", "fields": fields}
+        return {"url": "/_blob/upload", "fields": fields}
 
     def accept_upload(self, fields: dict[str, str], data: bytes) -> str | None:
         try:
@@ -131,7 +130,7 @@ class DiskBlobs:
 
     def presign_get(self, key: str, expires_in: int) -> str:
         exp = int(time.time()) + expires_in
-        return f"{self.public_base}/_blob/get?" + urlencode({"key": key, "expires": exp, "signature": self.sign("get", key, exp)})
+        return "/_blob/get?" + urlencode({"key": key, "expires": exp, "signature": self.sign("get", key, exp)})
 
     def read_signed(self, key: str, exp: int, sig: str) -> bytes | None | str:
         if exp < time.time() or not hmac.compare_digest(self.sign("get", key, exp), sig):
@@ -153,14 +152,14 @@ class TimerScheduler:
     def __init__(self):
         self.timers: dict[str, threading.Timer] = {}
         self.lock = threading.Lock()
-        self.vault: Vault | None = None
+        self.zerotray: ZeroTray | None = None
 
     def schedule(self, name: str, at_epoch: int, session_id: str) -> None:
         def fire() -> None:
             with self.lock:
                 self.timers.pop(name, None)
-            assert self.vault is not None
-            result = self.vault.expire(session_id)
+            assert self.zerotray is not None
+            result = self.zerotray.expire(session_id)
             print(f"[scheduler] {name} -> {result['status']}", flush=True)
 
         timer = threading.Timer(max(0.0, at_epoch - time.time()), fire)
@@ -176,21 +175,21 @@ class TimerScheduler:
             timer.cancel()
 
 
-def start_reconciler(vault: Vault, every_seconds: float) -> None:
+def start_reconciler(zerotray: ZeroTray, every_seconds: float) -> None:
     def loop() -> None:
         while True:
             time.sleep(every_seconds)
-            n = vault.reconcile()
+            n = zerotray.reconcile()
             if n:
                 print(f"[reconcile] expired {n} overdue session(s)", flush=True)
 
     threading.Thread(target=loop, daemon=True).start()
 
 
-def local_vault(data_dir: Path, public_base: str) -> tuple[Vault, JsonDb, DiskBlobs]:
+def local_zerotray(data_dir: Path) -> tuple[ZeroTray, JsonDb, DiskBlobs]:
     db = JsonDb(data_dir / "state.json")
-    blobs = DiskBlobs(data_dir / "blobs", public_base)
+    blobs = DiskBlobs(data_dir / "blobs")
     scheduler = TimerScheduler()
-    vault = Vault(db, blobs, scheduler)
-    scheduler.vault = vault
-    return vault, db, blobs
+    zerotray = ZeroTray(db, blobs, scheduler)
+    scheduler.zerotray = zerotray
+    return zerotray, db, blobs
