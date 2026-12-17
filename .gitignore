@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+.localdata/
+.aws-sam/
+*.pyc
+.env*
+.DS_Store

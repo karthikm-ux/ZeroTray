@@ -1,0 +1,32 @@
+{
+  "generator": "Python cryptography (OpenSSL backend) - independent of the JS implementation",
+  "customer_jwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "d": "H-7aavm1SmZM87imG_HlU12ZUsJDan-QBakkQFe-g9c",
+    "x": "Tz2Eaw9BDttxu_Pbu28KLuAW-rODdr1zZurXStc9O10",
+    "y": "4n2XkP_yYGjDdUgDhJ8wavW9oBb0M4V2sYlZsUOUS0E"
+  },
+  "vendor_jwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "d": "MkbXP7FLPcuqSp1Z6hm2twpQP6T1_LQJcgrLT8uz4Ho",
+    "x": "mA7sriY8yUt8wWnUSZ83YkBOpNswDhzNOudGuxBcJY8",
+    "y": "8B7uObxXhZXeW3whlnoxtObEC28R1S1KM4qayWRI3_M"
+  },
+  "customer_pub": "BE89hGsPQQ7bcbvz27tvCi7gFvqzg3a9c2bq10rXPTtd4n2XkP_yYGjDdUgDhJ8wavW9oBb0M4V2sYlZsUOUS0E",
+  "vendor_pub": "BJgO7K4mPMlLfMFp1EmfN2JATqTbMA4czTrnRrsQXCWP8B7uObxXhZXeW3whlnoxtObEC28R1S1KM4qayWRI3_M",
+  "session_id": "6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b",
+  "shop_session_id": "0a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d",
+  "vendor_account_id": "sharma-xerox",
+  "hkdf_salt": "AAECAwQFBgcICQoLDA0ODw",
+  "hkdf_info": "WkZQVi0xbxwqnjtNTl-Ke5wNHi86SwobLD1OX0prnI1-b1pLPC0ADHNoYXJtYS14ZXJveARPPYRrD0EO23G789u7bwou4Bb6s4N2vXNm6tdK1z07XeJ9l5D_8mBow3VIA4SfMGr1vaAW9DOFdrGJWbFDlEtBBJgO7K4mPMlLfMFp1EmfN2JATqTbMA4czTrnRrsQXCWP8B7uObxXhZXeW3whlnoxtObEC28R1S1KM4qayWRI3_M",
+  "wrap_iv": "ZGVmZ2hpamtsbW5v",
+  "doc_iv": "yMnKy8zNzs_Q0dLT",
+  "dek": "874OJbN9PrE8wjvJxgVu1tCC7aRWz2T26q8AeYbJwl4",
+  "envelope": "WkZQVgEAAAACe30lUERGLTEuNCBrYXQ",
+  "expected_shared_secret": "3QW4rqnmxxgDF6kh0XXq37Z80R16wqI5NlkB3qOgbAU",
+  "expected_kek": "u1eahKSL5WggrAPk-yf_8yK6Cdiuyknr7b8QdWfkPg0",
+  "expected_wrapped_dek": "txpKPbc5r4lYonPU5Rsb_35qTBnudP1d0oJunCqMdml5rY71SxThVt7Pn23ZDVTx",
+  "expected_doc_ciphertext": "uoVa5La2V2k8amv7RKZZXCgHvsn2ge0cPrEiwnKD-nFn03Y2qQhe"
+}
