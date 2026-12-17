@@ -8,6 +8,7 @@ applications:
             - npm ci
         build:
           commands:
+            - npm run test:crypto
             - npm run test
             - npm run build
       artifacts:

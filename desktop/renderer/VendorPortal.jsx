@@ -1,18 +1,29 @@
 import QRCode from 'qrcode';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { exportRawPublicKey, generateEphemeralECDH } from '../crypto/zfpv.js';
-import { API_BASE, vendorApi } from '../lib/api.js';
-import { authToken, login, usingCognito } from '../lib/auth.js';
-import { b64url } from '../lib/b64.js';
-import { qrUrl } from '../lib/qr.js';
+import { exportRawPublicKey, generateEphemeralECDH, keyFingerprint } from '../../frontend/src/crypto/zfpv.js';
+import { setRelay } from '../../frontend/src/lib/api.js';
+import { b64url } from '../../frontend/src/lib/b64.js';
+import { qrUrl } from '../../frontend/src/lib/qr.js';
+import { authToken, login } from './lib/auth.js';
+import { QrKeys } from './lib/qrKeys.js';
+import { vendorApi } from './lib/vendorApi.js';
 import VendorSession from './VendorSession.jsx';
 
-const CONSUMED_KEY_LIFETIME_MS = 16 * 60 * 1000;
 const POLL_MS = 2500;
+const SPOOL_RESULTS = {
+  clean: 'left nothing in the Windows print queue.',
+  wiped: 'printed, and its leftover Windows print files were erased.',
+  queue_clear: 'left the Windows print queue. Windows hides its print folder from this account, so the folder itself was not checked.',
+  cancelled: 'was still stuck in the printer queue after 10 minutes, so it was cancelled.',
+  failed: 'was sent, but its leftover Windows print files could not be checked or erased.',
+  unsupported: 'was sent. Print queue cleanup works only on Windows.',
+};
 
-function Login({ onDone }) {
+function Login({ settings, onSettings, onDone }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [relay, setRelayText] = useState(settings.relay);
+  const [web, setWeb] = useState(settings.web);
   const [error, setError] = useState('');
   return (
     <form
@@ -21,15 +32,17 @@ function Login({ onDone }) {
         e.preventDefault();
         setError('');
         try {
-          await login(username.trim(), password, API_BASE);
+          const saved = await window.zerotray.saveSettings({ relay, web });
+          onSettings(saved);
+          setRelay(saved.relay);
+          await login(username.trim(), password);
           onDone();
         } catch (err) {
-          setError(err.message);
+          setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
         }
       }}
     >
-      <h2>ZeroTray print portal</h2>
-      <p className="hint">{usingCognito ? 'Sign in with your shop account.' : 'Local dev login (stand-in for Cognito).'}</p>
+      <h2>ZeroTray print terminal</h2>
       <label>
         Username
         <input required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
@@ -38,6 +51,17 @@ function Login({ onDone }) {
         Password
         <input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
+      <details>
+        <summary>Connection</summary>
+        <label>
+          Relay address
+          <input required value={relay} onChange={(e) => setRelayText(e.target.value)} />
+        </label>
+        <label>
+          Customer website
+          <input required value={web} onChange={(e) => setWeb(e.target.value)} />
+        </label>
+      </details>
       <button className="primary" type="submit">
         Sign in
       </button>
@@ -46,7 +70,7 @@ function Login({ onDone }) {
   );
 }
 
-function QrPanel({ qr, image, url }) {
+function QrPanel({ qr, image, url, fingerprint }) {
   const [now, setNow] = useState(Date.now() / 1000);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() / 1000), 1000);
@@ -58,20 +82,26 @@ function QrPanel({ qr, image, url }) {
       <img src={image} data-qr-url={url} alt="Scan to send a document to this shop" />
       <div className="pairing-label">Customer’s phone must show</div>
       <div className="pairing-tag">{qr.pairing_tag}</div>
+      <div className="hint">This is also the shop code to type</div>
       <div className="shop-name">{qr.shop_name}</div>
+      <div className="pairing-label">Key check, if typed</div>
+      <div className="fingerprint">{fingerprint}</div>
       <div className="hint">New code in {Math.max(0, Math.round(qr.expires_at - now))}s · single use</div>
     </section>
   );
 }
 
-export default function VendorPortal() {
-  const [signedIn, setSignedIn] = useState(!!authToken.get());
+export default function VendorPortal({ initialSettings }) {
+  const [settings, setSettings] = useState(initialSettings);
+  const [signedIn, setSignedIn] = useState(false);
+  const [update, setUpdate] = useState(null);
+  const [notice, setNotice] = useState('');
   const [qr, setQr] = useState(null);
-  const [qrImage, setQrImage] = useState({ src: '', url: '' });
+  const [qrImage, setQrImage] = useState({ src: '', url: '', fingerprint: '' });
   const [jobs, setJobs] = useState([]);
   const [claim, setClaim] = useState(null);
   const [error, setError] = useState('');
-  const keys = useRef(new Map());
+  const keys = useRef(new QrKeys());
   const rotating = useRef(false);
   const started = useRef(false);
 
@@ -82,24 +112,22 @@ export default function VendorPortal() {
       const pair = await generateEphemeralECDH();
       const pub = await exportRawPublicKey(pair.publicKey);
       const next = await vendorApi.openQr(b64url(pub), reset);
-      keys.current.set(next.shop_session_id, { privateKey: pair.privateKey, pub, expires: next.expires_at * 1000, consumedAt: null });
+      keys.current.add(next.shop_session_id, pair.privateKey, pub, next.expires_at);
       setQr(next);
-      const url = qrUrl(window.location.origin, next, pub);
-      setQrImage({ src: await QRCode.toDataURL(url, { width: 520, margin: 1, errorCorrectionLevel: 'M' }), url });
+      const url = qrUrl(settings.web, next, pub);
+      setQrImage({ src: await QRCode.toDataURL(url, { width: 520, margin: 1, errorCorrectionLevel: 'M' }), url, fingerprint: await keyFingerprint(pub) });
+      setError('');
     } catch (e) {
       if (e.status === 401) setSignedIn(false);
       setError(`Could not open a QR session: ${e.message}`);
     } finally {
       rotating.current = false;
     }
-  }, []);
+  }, [settings.web]);
 
-  const prune = useCallback((liveIds) => {
-    const t = Date.now();
-    for (const [id, k] of keys.current) {
-      const keep = liveIds.has(id) || (k.consumedAt ? t - k.consumedAt < CONSUMED_KEY_LIFETIME_MS : t < k.expires + 5000);
-      if (!keep) keys.current.delete(id);
-    }
+  useEffect(() => {
+    window.zerotray.updateReady().then(setUpdate);
+    return window.zerotray.onUpdateReady(setUpdate);
   }, []);
 
   useEffect(() => {
@@ -109,16 +137,14 @@ export default function VendorPortal() {
   }, [signedIn, rotate]);
 
   useEffect(() => {
-    if (!signedIn || claim) return undefined;
+    if (!signedIn) return undefined;
     let stopped = false;
     let timer;
     const tick = async () => {
       try {
         const r = await vendorApi.jobs();
         setJobs(r.jobs);
-        const current = r.qr && keys.current.get(r.qr.shop_session_id);
-        if (current && r.qr.status === 'CONSUMED' && !current.consumedAt) current.consumedAt = Date.now();
-        prune(new Set(r.jobs.map((j) => j.shop_session_id)));
+        keys.current.prune(new Set(r.jobs.map((j) => j.shop_session_id)));
         if (!r.qr || r.qr.status !== 'ACTIVE' || r.qr.expires_at * 1000 - Date.now() < 3000) await rotate(false);
       } catch (e) {
         if (e.status === 401) setSignedIn(false);
@@ -130,7 +156,7 @@ export default function VendorPortal() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [signedIn, claim, rotate, prune]);
+  }, [signedIn, rotate]);
 
   async function accept(job) {
     setError('');
@@ -157,10 +183,23 @@ export default function VendorPortal() {
     }
   }
 
+  const closeJob = useCallback(() => {
+    keys.current.delete(claim?.shop_session_id);
+    setClaim(null);
+  }, [claim]);
+
+  const trackPrint = useCallback((counterTag, printer, title) => {
+    window.zerotray.saveSettings({ printer }).then(setSettings);
+    setNotice(`#${counterTag} was sent to the printer. Waiting for it to finish…`);
+    window.zerotray.finishPrint(title).then((result) => setNotice(`#${counterTag} ${SPOOL_RESULTS[result]}`));
+  }, []);
+
   if (!signedIn) {
     return (
       <main className="vendor">
         <Login
+          settings={settings}
+          onSettings={setSettings}
           onDone={() => {
             started.current = false;
             setSignedIn(true);
@@ -175,30 +214,41 @@ export default function VendorPortal() {
       <header className="vendor-bar">
         <strong>ZeroTray · {qr?.shop_name ?? '…'}</strong>
         <span className={qr ? 'online' : 'offline'}>{qr ? 'ONLINE — READY FOR JOBS' : 'CONNECTING'}</span>
-        <button
-          className="link"
-          onClick={() => {
-            authToken.clear();
-            keys.current.clear();
-            setSignedIn(false);
-          }}
-        >
-          Sign out
-        </button>
+        {update && !claim && (
+          <button className="update" onClick={() => window.zerotray.installUpdate()}>
+            Restart to update to {update}
+          </button>
+        )}
+        {!claim && (
+          <button
+            className="link"
+            onClick={() => {
+              authToken.clear();
+              keys.current.clear();
+              setSignedIn(false);
+            }}
+          >
+            Sign out
+          </button>
+        )}
       </header>
       {error && <p className="error">{error}</p>}
+      {notice && (
+        <p className="hint" role="status">
+          {notice}
+        </p>
+      )}
       {claim ? (
         <VendorSession
           key={claim.session_id}
           claim={claim}
-          onClosed={() => {
-            keys.current.delete(claim.shop_session_id);
-            setClaim(null);
-          }}
+          lastPrinter={settings.printer}
+          onClosed={closeJob}
+          onPrinted={trackPrint}
         />
       ) : (
         <div className="vendor-home">
-          <QrPanel qr={qr} image={qrImage.src} url={qrImage.url} />
+          <QrPanel qr={qr} image={qrImage.src} url={qrImage.url} fingerprint={qrImage.fingerprint} />
           <section className="queue">
             {jobs.length === 0 && <p className="empty">No jobs yet. Customers scan the QR to send one.</p>}
             {jobs.map((j) => (

@@ -7,10 +7,11 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Key
 from boto3.dynamodb.types import TypeSerializer
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from vault.model import KEYS, ConditionFailed
-from vault.service import Vault
+from zerotray.model import KEYS, ConditionFailed
+from zerotray.service import ZeroTray
 
 serializer = TypeSerializer()
 
@@ -130,7 +131,13 @@ class DynamoDb:
 class S3Blobs:
     def __init__(self, bucket: str):
         self.bucket = bucket
-        self.s3 = boto3.client("s3")
+        region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
+        self.s3 = boto3.client(
+            "s3",
+            region_name=region,
+            endpoint_url=f"https://s3.{region}.amazonaws.com",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+        )
 
     def presign_post(self, key: str, sha256_b64: str, size: int, expires_in: int) -> dict:
         fields = {
@@ -196,7 +203,7 @@ class EventBridgeScheduler:
                 raise
 
 
-def vault_from_env() -> Vault:
+def zerotray_from_env() -> ZeroTray:
     env = os.environ
     tables = {
         "vendors": env["VENDORS_TABLE"],
@@ -207,4 +214,4 @@ def vault_from_env() -> Vault:
     scheduler = EventBridgeScheduler(
         env["SCHEDULER_ROLE_ARN"], env["SHRED_LAMBDA_ARN"], env["SCHEDULE_GROUP"], env["SCHEDULER_DLQ_ARN"]
     )
-    return Vault(DynamoDb(tables), S3Blobs(env["BLOB_BUCKET"]), scheduler)
+    return ZeroTray(DynamoDb(tables), S3Blobs(env["BLOB_BUCKET"]), scheduler)

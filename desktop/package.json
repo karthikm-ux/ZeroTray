@@ -1,0 +1,60 @@
+{
+  "name": "zerotray-desktop",
+  "productName": "ZeroTray",
+  "version": "0.2.0",
+  "description": "ZeroTray print terminal for print shops",
+  "author": "ZeroTray",
+  "private": true,
+  "type": "module",
+  "main": "main/main.js",
+  "scripts": {
+    "start": "vite build && electron .",
+    "build": "vite build",
+    "test": "vitest run",
+    "dist:win": "vite build && electron-builder --win nsis --x64 --publish never",
+    "release:win": "vite build && electron-builder --win nsis --x64 --publish always",
+    "e2e": "vite build && node e2e/flow.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "pdfjs-dist": "^6.5.438",
+    "playwright-core": "^1.66.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "in.zerotray.terminal",
+    "productName": "ZeroTray",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main/**/*",
+      "!main/**/*.test.js",
+      "dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "ZeroTray-Setup.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "karthikm-ux",
+      "repo": "Kaagaz",
+      "releaseType": "release"
+    }
+  }
+}

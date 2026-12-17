@@ -4,7 +4,7 @@ import json
 import secrets
 import uuid
 
-from vault.model import (
+from zerotray.model import (
     DOWNLOAD_GET_TTL,
     EXTEND_SECONDS,
     IDEM_KEY_RE,
@@ -14,9 +14,11 @@ from vault.model import (
     MAX_PAGES,
     MAX_PENDING,
     NON_TERMINAL,
+    PAIRING_TAG_RE,
     PRINT_SECONDS,
     PRINT_SESSIONS,
     PROTOCOL,
+    QR_GRACE,
     QR_TTL,
     RETENTION,
     UPLOAD_POST_TTL,
@@ -72,7 +74,7 @@ def op_update(
     }
 
 
-class Vault:
+class ZeroTray:
     def __init__(self, db: Db, blobs: Blobs, scheduler: Scheduler):
         self.db = db
         self.blobs = blobs
@@ -132,10 +134,10 @@ class Vault:
         raw = b64url_bytes(vendor_pub, "vendor_pub", 65)
         require(raw[0] == 4, 400, "invalid_vendor_pub")
         t = now()
+        previous = vendor.get("active_shop_session_id")
         if body.get("reset") is True:
             self._reset_vendor(vendor)
-        previous = vendor.get("active_shop_session_id")
-        if previous:
+        if body.get("reset") is True and previous:
             try:
                 self.db.transact([op_update(previous, {"status": ("ACTIVE",)}, {"status": "CANCELLED"}, table=VENDOR_SESSIONS)])
             except ConditionFailed:
@@ -151,6 +153,13 @@ class Vault:
             "ttl": t + QR_TTL + RETENTION,
         }
         self.db.put(VENDOR_SESSIONS, qr)
+        shop_code = {
+            "shop_session_id": f"code#{qr['pairing_tag']}",
+            "target": qr["shop_session_id"],
+            "shop_name": vendor["shop_name"],
+            "ttl": qr["ttl"],
+        }
+        self.db.put(VENDOR_SESSIONS, shop_code)
         self.db.put(VENDORS, {**vendor, "active_shop_session_id": qr["shop_session_id"]})
         return {
             "protocol_version": PROTOCOL,
@@ -159,6 +168,22 @@ class Vault:
             "shop_name": vendor["shop_name"],
             "pairing_tag": qr["pairing_tag"],
             "expires_at": qr["expires_at"],
+        }
+
+    def lookup_code(self, code: str) -> dict:
+        require(bool(PAIRING_TAG_RE.match(code)), 400, "invalid_code")
+        shop_code = self.db.get(VENDOR_SESSIONS, {"shop_session_id": f"code#{code}"})
+        require(shop_code is not None, 404, "unknown_code")
+        qr = self.db.get(VENDOR_SESSIONS, {"shop_session_id": shop_code["target"]})
+        require(qr is not None and qr["status"] == "ACTIVE" and qr["expires_at"] + QR_GRACE > now(), 410, "qr_expired")
+        return {
+            "protocol_version": PROTOCOL,
+            "shop_session_id": qr["shop_session_id"],
+            "vendor_account_id": qr["vendor_account_id"],
+            "vendor_pub": qr["vendor_pub"],
+            "expiry": qr["expires_at"],
+            "pairing_tag": code,
+            "shop_name": shop_code["shop_name"],
         }
 
     def _reset_vendor(self, vendor: dict) -> None:
@@ -194,7 +219,7 @@ class Vault:
         t = now()
         vs = self.db.get(VENDOR_SESSIONS, {"shop_session_id": shop_session_id})
         require(vs is not None, 404, "unknown_qr")
-        require(vs["status"] == "ACTIVE" and vs["expires_at"] > t, 410, "qr_expired")
+        require(vs["status"] == "ACTIVE" and vs["expires_at"] + QR_GRACE > t, 410, "qr_expired")
         vid = vs["vendor_account_id"]
         active = self._count(vid, NON_TERMINAL)
         require(sum(s["status"] in ("CREATED", "HANDED_OFF") for s in active) < MAX_PENDING, 429, "queue_full")
@@ -221,7 +246,7 @@ class Vault:
             shop_session_id,
             {"status": ("ACTIVE",)},
             {"status": "CONSUMED", "consumed_at": iso(t)},
-            expect_gt={"expires_at": t},
+            expect_gt={"expires_at": t - QR_GRACE},
             table=VENDOR_SESSIONS,
         )
         try:
