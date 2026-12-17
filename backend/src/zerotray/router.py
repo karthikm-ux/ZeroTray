@@ -3,8 +3,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from vault.model import ApiError
-from vault.service import Vault
+from zerotray.model import ApiError
+from zerotray.service import ZeroTray
 
 
 @dataclass
@@ -17,7 +17,7 @@ class Request:
     params: dict
 
 
-Handler = Callable[[Vault, Request], dict]
+Handler = Callable[[ZeroTray, Request], dict]
 SID = r"(?P<sid>[^/]+)"
 
 ROUTES: list[tuple[str, re.Pattern, Handler]] = [
@@ -29,6 +29,7 @@ ROUTES: list[tuple[str, re.Pattern, Handler]] = [
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/extend$"), lambda v, r: v.extend(r.sub, r.params["sid"])),
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/reject$"), lambda v, r: v.reject(r.sub, r.params["sid"])),
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/shred$"), lambda v, r: v.vendor_shred(r.sub, r.params["sid"])),
+    ("GET", re.compile(r"^/codes/(?P<code>[^/]+)$"), lambda v, r: v.lookup_code(r.params["code"])),
     ("POST", re.compile(r"^/sessions$"), lambda v, r: v.create_session(r.body)),
     ("POST", re.compile(rf"^/sessions/{SID}/upload-url$"), lambda v, r: v.upload_url(r.token, r.params["sid"], r.body)),
     ("POST", re.compile(rf"^/sessions/{SID}/handoff$"), lambda v, r: v.handoff(r.token, r.idem, r.params["sid"], r.body)),
@@ -38,7 +39,7 @@ ROUTES: list[tuple[str, re.Pattern, Handler]] = [
 
 
 def dispatch(
-    vault: Vault, method: str, path: str, headers: dict, body: bytes | str | None, query: dict, sub: str | None
+    zerotray: ZeroTray, method: str, path: str, headers: dict, body: bytes | str | None, query: dict, sub: str | None
 ) -> tuple[int, dict]:
     for m, pattern, handler in ROUTES:
         match = pattern.match(path)
@@ -55,6 +56,6 @@ def dispatch(
     lower = {k.lower(): v for k, v in headers.items()}
     request = Request(sub, lower.get("x-customer-token"), lower.get("x-idempotency-key"), parsed, query, match.groupdict())
     try:
-        return 200, handler(vault, request)
+        return 200, handler(zerotray, request)
     except ApiError as e:
         return e.status, e.body

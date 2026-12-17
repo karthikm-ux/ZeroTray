@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 
-from vault.model import VENDORS, Db
+from zerotray.model import VENDORS, Db
 
 TOKEN_TTL = 12 * 3600
 VENDOR_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,31}$")
@@ -58,7 +58,7 @@ class DevAuth:
         if not user or not hmac.compare_digest(password_hash(password, bytes.fromhex(user["salt"])), user["hash"]):
             return None
         header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-        claims = b64(json.dumps({"sub": user["sub"], "exp": int(time.time()) + TOKEN_TTL, "iss": "vault-local"}).encode())
+        claims = b64(json.dumps({"sub": user["sub"], "exp": int(time.time()) + TOKEN_TTL, "iss": "zerotray-local"}).encode())
         sig = b64(hmac.new(self.key, f"{header}.{claims}".encode(), hashlib.sha256).digest())
         return f"{header}.{claims}.{sig}"
 

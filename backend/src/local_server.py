@@ -6,11 +6,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from vault.devauth import DevAuth
-from vault.local import DiskBlobs, local_vault, start_reconciler
-from vault.model import MAX_CIPHERTEXT
-from vault.router import dispatch
-from vault.service import Vault
+from zerotray.devauth import DevAuth
+from zerotray.local import DiskBlobs, local_zerotray, start_reconciler
+from zerotray.model import MAX_CIPHERTEXT
+from zerotray.router import dispatch
+from zerotray.service import ZeroTray
 
 MAX_BODY = MAX_CIPHERTEXT + 64 * 1024
 
@@ -31,7 +31,7 @@ def parse_multipart(content_type: str, body: bytes) -> tuple[dict[str, str], byt
     return fields, data, order
 
 
-def make_handler(vault: Vault, blobs: DiskBlobs, auth: DevAuth, origin: str):
+def make_handler(zerotray: ZeroTray, blobs: DiskBlobs, auth: DevAuth, origin: str):
     class Handler(BaseHTTPRequestHandler):
         def send(self, status: int, body: bytes, content_type: str) -> None:
             self.send_response(status)
@@ -89,7 +89,7 @@ def make_handler(vault: Vault, blobs: DiskBlobs, auth: DevAuth, origin: str):
                 if url.path.startswith("/vendor/") and sub is None:
                     self.json(401, {"message": "Unauthorized"})
                     return
-                status, payload = dispatch(vault, method, url.path, dict(self.headers), body, query, sub)
+                status, payload = dispatch(zerotray, method, url.path, dict(self.headers), body, query, sub)
                 self.json(status, payload)
 
         def log_message(self, fmt: str, *args: object) -> None:
@@ -105,11 +105,10 @@ def make_handler(vault: Vault, blobs: DiskBlobs, auth: DevAuth, origin: str):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Local stand-in for API Gateway + Cognito + Lambda + S3 + Scheduler")
+    parser = argparse.ArgumentParser(description="ZeroTray relay: passes encrypted jobs from customers to the shop app")
     parser.add_argument("--data", type=Path, default=Path("../.localdata"))
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--public-base", default=None)
     parser.add_argument("--origin", default="*")
     parser.add_argument("--reconcile-every", type=float, default=15.0, help="seconds between overdue-session sweeps")
     sub = parser.add_subparsers(dest="cmd")
@@ -120,8 +119,7 @@ def main() -> None:
     args = parser.parse_args()
 
     args.data.mkdir(parents=True, exist_ok=True)
-    public_base = args.public_base or f"http://localhost:{args.port}"
-    vault, db, blobs = local_vault(args.data, public_base)
+    zerotray, db, blobs = local_zerotray(args.data)
     auth = DevAuth(db, args.data)
     if args.cmd == "create-vendor":
         password = auth.create_vendor(args.vendor_account_id, args.shop_name, args.username)
@@ -129,10 +127,10 @@ def main() -> None:
             json.dumps({"username": args.username, "password": password, "vendor_account_id": args.vendor_account_id}, indent=2)
         )
         return
-    vault.reconcile()
-    start_reconciler(vault, args.reconcile_every)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(vault, blobs, auth, args.origin))
-    print(f"ZeroTray local API on {public_base} (data: {args.data})", flush=True)
+    zerotray.reconcile()
+    start_reconciler(zerotray, args.reconcile_every)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(zerotray, blobs, auth, args.origin))
+    print(f"ZeroTray relay on http://localhost:{args.port} (data: {args.data})", flush=True)
     server.serve_forever()
 
 

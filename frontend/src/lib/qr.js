@@ -1,6 +1,13 @@
 import { PROTOCOL } from '../crypto/canonical.js';
 import { b64url, unb64url } from './b64.js';
 
+export const QR_GRACE = 90;
+
+export function normaliseCode(text) {
+  const code = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : null;
+}
+
 export function qrUrl(origin, qr, vendorPub) {
   const payload = {
     protocol_version: PROTOCOL,
@@ -16,7 +23,14 @@ export function qrUrl(origin, qr, vendorPub) {
 
 export function parseQrFragment(hash) {
   try {
-    const p = JSON.parse(new TextDecoder().decode(unb64url(hash.replace(/^#/, ''))));
+    return parseQrPayload(JSON.parse(new TextDecoder().decode(unb64url(hash.replace(/^#/, '')))));
+  } catch {
+    return null;
+  }
+}
+
+export function parseQrPayload(p) {
+  try {
     const pub = unb64url(p.vendor_pub);
     const ok =
       p.protocol_version === PROTOCOL &&

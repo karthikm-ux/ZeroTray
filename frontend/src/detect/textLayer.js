@@ -27,8 +27,8 @@ export async function detectRegions(doc, pageNum) {
       if (!covered.length) return;
       const rects = covered.map(({ item, start, end }) => {
         const charW = item.width / Math.max(1, item.str.length);
-        const x0 = item.transform[4] + charW * Math.max(0, hit.start - start);
-        const x1 = item.transform[4] + charW * Math.min(item.str.length, hit.end - start);
+        const x0 = item.transform[4] + charW * (Math.max(0, hit.start - start) - 0.6);
+        const x1 = item.transform[4] + charW * (Math.min(item.str.length, hit.end - start) + 0.6);
         const h = item.height || Math.abs(item.transform[3]);
         const [ax, ay] = viewport.convertToViewportPoint(x0, item.transform[5]);
         const [bx, by] = viewport.convertToViewportPoint(x1, item.transform[5] + h);
