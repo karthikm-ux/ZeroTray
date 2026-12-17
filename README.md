@@ -1,187 +1,61 @@
 # ZeroTray
 
-[![Platform](https://img.shields.io/badge/vendor_app-Windows_Electron-0078D6?logo=electron&logoColor=white)](#vendor-desktop-app)
-[![Frontend](https://img.shields.io/badge/web-React_%2B_Vite-61DAFB?logo=react&logoColor=black)](#three-surface-architecture)
-[![Crypto](https://img.shields.io/badge/crypto-Web_Crypto_API_(AES--256--GCM)-2E7D32)](#security--cryptographic-design)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
+The customer's phone encrypts the document with AES-256-GCM. The server only ever stores ciphertext. The shop's browser tab unwraps the key with a non-extractable RSA-OAEP private key, shows a blurred page, and prints a crisp copy with a watermark. After that, the ciphertext, the key and the app buffers are destroyed. The full design is in `Zero-Footprint_Print-Shop_Vault_SPEC.md` (kept outside this repo).
 
-**Zero-knowledge, burn-after-print document handoff for public print shops, hotels, and cyber cafes.**
-
-ZeroTray eliminates the persistent digital trail left behind when printing sensitive documents on untrusted machines. Documents are normalized and encrypted client-side in the browser, delivered to a hardened Electron desktop terminal that blocks screen capture and virtual PDF printers, printed silently to physical hardware, and purged from RAM and the Windows print spooler immediately upon completion.
-
----
-
-## Table of Contents
-
-- [Problem & Threat Model](#problem--threat-model)
-- [System Architecture](#system-architecture)
-- [Repository Structure](#repository-structure)
-- [Security & Cryptographic Design](#security--cryptographic-design)
-- [Engineering Mitigations & Edge Cases](#engineering-mitigations--edge-cases)
-- [Getting Started](#getting-started)
-- [Release & Auto-Update Pipeline](#release--auto-update-pipeline)
-- [Roadmap / Future Scope](#roadmap--future-scope)
-- [License](#license)
-
----
-
-## Problem & Threat Model
-
-Printing an ID proof, boarding pass, or exam admit card at a public terminal typically exposes the document across four retention surfaces:
-1. **Transport:** Unencrypted WhatsApp/email threads or USB drives.
-2. **Browser / OS Cache:** `Downloads/` folders, Chromium HTTP/GPU disk caches, and print preview temp files.
-3. **Host Exfiltration:** Screenshots, screen recording, or routing jobs to virtual printers (`Microsoft Print to PDF`, `XPS`, `OneNote`).
-4. **Spooler Artifacts:** Unshredded `.spl` and `.shd` files lingering in `C:\Windows\System32\spool\PRINTERS`.
-
-ZeroTray assumes the **vendor machine is semi-trusted for physical printing only** and enforces strict client-side encryption, OS-level capture prevention, locked print parameters, and post-print memory/spooler sanitization.
-
----
-
-## System Architecture
-
-ZeroTray is decoupled into three independent surfaces rather than a monolithic web application:
-
-```text
-┌────────────────────────┐      ┌────────────────────────────────────────┐
-│  Product Landing Page  │─────▶│        Customer Web App (PWA)          │
-│     (Public Web)       │      │  • Zero-login, browser-only            │
-│  • Overview & docs     │      │  • Local PDF merge/prep (pdf-lib)      │
-│  • .exe download link  │      │  • Client-side encrypt (ZFPV-1)        │
-└────────────────────────┘      │  • At-Shop QR & Early Upload modes     │
-                                └───────────────────┬────────────────────┘
-                                                    │ Encrypted Payload + Wrapped DEK
-                                                    ▼
-                                ┌────────────────────────────────────────┐
-                                │   Vendor Desktop App (Electron / Win)  │
-                                │  • Rolling ephemeral ECDH key buffer   │
-                                │  • setContentProtection(true)          │
-                                │  • Physical-only printer filter        │
-                                │  • Custom Silent Print Modal           │
-                                │  • RAM zeroing + Spooler Watchdog      │
-                                │  • GitHub Releases Auto-Updater        │
-                                └───────────────────┬────────────────────┘
-                                                    │ webContents.print({ silent: true })
-                                                    ▼
-                                         [ Physical Printer ]
+```
+backend/src/vault/   service.py (state machine + rules), router.py, aws.py (DynamoDB/S3/Scheduler), local.py (disk stand-ins), lambdas.py
+backend/src/         local_server.py (runs the same router locally), create_shop_aws.py (onboard a shop in AWS)
+frontend/src/        crypto/ (aad.js is the single AAD source), pdf/, detect/, routes/, lib/
+infra/template.yaml  SAM: KMS, S3 (+lifecycle, CORS), DynamoDB (+TTL, stream), Scheduler, HTTP API throttles, 2 Lambdas
+samples/             fake-data PDF generator for demos
 ```
 
-| Surface | Runtime | Responsibilities |
-| :--- | :--- | :--- |
-| **Product Landing Page** | Static Web | Product overview, routing to the Customer Web App, and direct Windows installer (`.exe`) distribution. |
-| **Customer Web App** | Browser (Zero-Login) | Local image-to-PDF normalization (`pdf-lib`), client-side encryption, **At-Shop** instant dispatch, and **Early Upload** local staging (`IndexedDB`). |
-| **Vendor Desktop App** | Electron (Windows) | Replaces browser-based vendor portals with native hardware filtering, anti-capture enforcement, silent printing, forensic watermarking, and spooler shredding. |
-
----
-
-## Repository Structure
-
-```text
-zerotray/
-├── apps/
-│   ├── landing/               # Public product landing page & installer download portal
-│   ├── customer-web/          # Zero-login Customer POV React/Vite web app
-│   └── vendor-electron/       # Hardened Electron Vendor Desktop App
-│       ├── src/main/          # Main process: IPC, printer filter, silent print, spooler watchdog
-│       ├── src/preload/       # Context-isolated IPC bridge
-│       └── src/renderer/      # React UI: QR display, queue, custom Print Modal, PDF.js canvas
-├── packages/
-│   └── crypto/                # Shared ZFPV-1 envelope spec (Web Crypto AES-256-GCM + ECDH P-256)
-└── package.json               # Workspace scripts & shared tooling
-```
-
----
-
-## Security & Cryptographic Design
-
-### 1. Client-Side Envelope (`ZFPV-1`)
-- **Normalization:** Images and multi-file uploads are merged into a single PDF in browser memory (`pdf-lib`) prior to encryption.
-- **Encryption:** Each job generates a fresh symmetric Data Encryption Key (`DEK`) using `AES-256-GCM` via the native Web Crypto API.
-- **Key Exchange:** The `DEK` is wrapped against the vendor terminal's ephemeral `ECDH P-256` public key embedded in the active QR code.
-- **Early Upload Staging:** Pre-encrypted bundles and keys are staged locally in browser `IndexedDB` (or portable URL fragment `/pickup/<id>#<DEK>`) so users can prepare documents ahead of arrival without server-side plaintext storage.
-
-### 2. Vendor Terminal Hardening (Electron)
-- **Anti-Capture:** Enforces `win.setContentProtection(true)` to black out screenshots and screen-recording tools.
-- **Zero Disk Cache:** Launches Chromium with HTTP and GPU disk caches disabled.
-- **Virtual Printer Blocking:** Queries `webContents.getPrintersAsync()` and strips all non-physical drivers (`Microsoft Print to PDF`, `Save as PDF`, `OneNote`, `XPS`, `Fax`).
-- **Locked Print Parameters:** Replaces `window.print()` and native OS dialogs with a custom React Print Modal:
-  - **Locked:** `Copies` and `Page Range` (bound to customer metadata).
-  - **Editable:** `Physical Printer`, `Color/Grayscale`, and `Paper Size/Duplex`.
-- **Forensic Watermarking:** Renders a low-opacity overlay (`vendor_id • #counter_tag • timestamp`) on the print canvas.
-- **Post-Print Sanitization:**
-  - Zero-overwrites decrypted `ArrayBuffer`s in memory (`buffer.fill(0)`).
-  - Runs a Windows Print Spooler Watchdog that overwrites and unlinks `.spl` and `.shd` files in `C:\Windows\System32\spool\PRINTERS`.
-
----
-
-## Engineering Mitigations & Edge Cases
-
-| Edge Case | Root Cause | Mitigation |
-| :--- | :--- | :--- |
-| **QR Rotation Mid-Transfer** | Short-lived QR rotation invalidates the active key if a user takes time selecting files. | Initiating a handshake triggers a session grace window while Vendor RAM retains a rolling buffer of recent ephemeral ECDH private keys until transfer completion or hard expiry. |
-| **Driver `pageRanges` Ignored** | `webContents.print({ silent: true, pageRanges })` behaves inconsistently across Windows printer drivers. | Only the customer-approved page range is pre-sliced and rendered onto the hidden print canvas before calling `webContents.print()`. |
-| **Silent Print Auto-Scaling** | Bypassing native OS dialogs can trigger default driver margins or unwanted scaling. | Explicitly enforces `pageSize: 'A4'` and `margins: { marginType: 'none' }` in the Electron print payload. |
-| **Incognito `IndexedDB` Loss** | Private browsing clears `IndexedDB` on tab close, losing staged Early Upload jobs. | Detects non-persistent storage on mount and surfaces a banner prompting users to keep the tab open or copy their `/pickup/<id>#<DEK>` link. |
-| **Spooler File-Lock Contention** | Shredding `.spl`/`.shd` files while Windows is still spooling large jobs throws `EBUSY`. | Watchdog polls print job completion status before executing zero-overwrite and unlink routines. |
-
----
-
-## Getting Started
-
-### Prerequisites
-- **Node.js** `>= 18.x`
-- **npm** `>= 9.x` (or `pnpm`)
-- **Windows 10/11** (required for testing physical printer filtering, `setContentProtection`, and Windows spooler shredding in the Vendor App)
-
-### Installation
+## Run locally (no AWS needed)
 
 ```bash
-git clone https://github.com/<your-org>/zerotray.git
-cd zerotray
-npm install
+cd backend/src
+python3 local_server.py --data ../.localdata create-shop SHOP_101 "Sharma Xerox"   # prints vendorSecret once
+python3 local_server.py --data ../.localdata                                      # API on :8787
+
+cd frontend && npm install && npm run dev                                         # app on :5173
 ```
 
-### Running Locally
+- Shop PC: open `` and paste the vendor secret.
+- Counter standee (QR code + shop code `PRINT-101`): `/standee?shop=SHOP_101`.
+- Phone: open `/`, pick a PDF (`python3 samples/make_sample_pdf.py fake.pdf` makes one), then open `/u/SHOP_101`.
 
-Start each surface independently from the workspace root:
+Testing from a real phone on the LAN: Web Crypto only works in a secure context, so plain `http://<lan-ip>` will not work. Use an HTTPS tunnel, or deploy.
+
+## Tests
 
 ```bash
-# 1. Product Landing Page
-npm run dev --workspace=apps/landing
-
-# 2. Customer Web App (Browser)
-npm run dev --workspace=apps/customer-web
-
-# 3. Vendor Desktop App (Electron)
-npm run dev --workspace=apps/vendor-electron
+cd backend && uv run --group dev pytest && uv run --group dev ruff check .
+cd frontend && npm test                                    # AAD, crypto round-trip/tamper, PII regex
+VAULT_API=http://localhost:8787 VAULT_SECRET=<secret> npm test   # + HTTP e2e against a running server
+npm run build && npx vite preview --port 4173 &
+node e2e/ui.mjs http://localhost:4173 <secret> <shots-dir> ../samples/fake-aadhaar.pdf <data-dir>   # headless Chrome, full flow
 ```
 
-### Building the Vendor Installer
+`e2e/ui.mjs` needs a freshly onboarded shop, the local server running with `--data <data-dir>`, and Google Chrome installed.
+
+## Deploy to AWS
 
 ```bash
-npm run build --workspace=apps/vendor-electron
+sam build -t infra/template.yaml
+sam deploy --guided --capabilities CAPABILITY_IAM --parameter-overrides AppOrigin=https://main.<id>.amplifyapp.com
+cd backend/src && pip install boto3 && python3 create_shop_aws.py --shops-table <ShopsTable> --jobs-table <JobsTable> SHOP_101 "Sharma Xerox"
 ```
 
-Outputs the Windows installer (`.exe`) and update manifest (`latest.yml`) to `apps/vendor-electron/dist/`.
+Amplify: connect the repo (it uses `amplify.yml`), set `VITE_API_BASE` to the stack's `ApiUrl`, and add a rewrite `</^[^.]+$|\.(?!(css|js|mjs|svg|png|webmanifest|json)$)([^.]+$)/>` → `/index.html` (200).
 
----
+## Where this differs from the spec
 
-## Release & Auto-Update Pipeline
-
-The Vendor Desktop App integrates `electron-updater` backed by **GitHub Releases**:
-1. Tag a release (e.g., `v1.0.1`) and publish the built `.exe` and `latest.yml` to GitHub Releases.
-2. Running vendor terminals poll for updates in the background, download verified artifacts, and apply patches automatically on restart—eliminating manual reinstalls at print shops.
-
----
-
-## Roadmap / Future Scope
-
-The following items are intentionally out of scope for the current release and planned for future iterations:
-- **AWS Cloud Relay Infrastructure:** Ephemeral S3 ciphertext storage with lifecycle rules, DynamoDB session/TTL tables, Cognito vendor authentication, API Gateway + Lambda blind relay, and EventBridge scheduled shredders.
-- **Cross-Platform Vendor Support:** Extending spooler sanitization and capture protection to macOS (CUPS) and Linux terminals.
-- *(Note: Embedded WebView wrappers are explicitly excluded in favor of the dedicated native Electron architecture.)*
-
----
-
-## License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+- `POST /jobs/{id}/uploaded`: the customer confirms the upload, and the server checks the object exists before moving `created → uploaded`. The spec had no step for this transition.
+- `POST /jobs/{id}/printed` (vendor): moves the job to `printing` and decrements `printsRemaining`, so the customer's status page can show both.
+- `GET /jobs/{id}/status?shop=` and `POST /jobs/{id}/shred {shopId}`: the customer sends `shopId` (already stored on the phone). This avoids needing a GSI on `jobId`.
+- `claim` on a job that is already `claimed`/`printing` resumes it with the same deadline, so the "kill the vendor tab" demo works. Only the authenticated shop can do this.
+- There is one API Lambda (with a router) and one shred Lambda, instead of one Lambda per route.
+- Encrypted plaintext is `u32 header length ‖ {"regions":…} ‖ PDF`. The blob is still `IV ‖ ciphertext ‖ tag`. Region boxes travel inside the ciphertext so Safe Preview can blur them.
+- Blur works by downscaling then upscaling the canvas pixels instead of `ctx.filter`, so it works the same in every browser. Either way the canvas holds only blurred pixels.
+- The print canvas is mounted right before `window.print()` from the Print button (or Ctrl/⌘+P) and destroyed on `afterprint`. If the browser's menu print is used instead, the page prints only a notice.
+- Not built (cut in spec §15): Tesseract OCR, DigiLocker, Hindi strings.
