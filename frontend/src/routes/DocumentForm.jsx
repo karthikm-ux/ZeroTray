@@ -54,6 +54,13 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
     }
   }
 
+  function changeDocument() {
+    setPdf(null);
+    setRegions({});
+    setSettings((s) => ({ ...s, page_range: DEFAULT_SETTINGS.page_range }));
+    setError('');
+  }
+
   async function submit(e) {
     e.preventDefault();
     setError('');
@@ -94,7 +101,12 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       )}
       {pdf && (
         <form className="card" onSubmit={submit}>
-          <h2>Check the boxes</h2>
+          <div className="form-head">
+            <h2>Check the boxes</h2>
+            <button type="button" className="secondary" onClick={changeDocument} disabled={!!busy}>
+              Change document
+            </button>
+          </div>
           <p className="hint">
             {found
               ? `${found} sensitive fields found. This is a suggestion, not a guarantee: remove wrong boxes with ×, and drag to box anything missed.`

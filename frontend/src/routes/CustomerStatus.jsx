@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { customerApi } from '../lib/api.js';
-import { loadSession } from '../lib/send.js';
+import { forgetSession, loadSession } from '../lib/send.js';
 
 const LABELS = {
   CREATED: 'Waiting for your upload…',
   HANDED_OFF: 'Waiting for the shop. Read out your number.',
-  CLAIMED: 'Shop accepted. Opening it (blurred on their screen)…',
+  CLAIMED: 'Shop accepted. Their screen hides your document the way you chose…',
   FETCHED: 'Printing. The relay’s copy is already deleted.',
   SHREDDED: 'Shredded. The relay and the shop’s app have deleted it.',
   REJECTED: 'The shop declined this job. It has been deleted.',
@@ -16,6 +16,7 @@ const LABELS = {
 };
 const RETRYABLE = ['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const TERMINAL = ['SHREDDED', ...RETRYABLE];
+const HOME_AFTER_MS = 2500;
 
 export default function CustomerStatus() {
   const { sid } = useParams();
@@ -23,7 +24,9 @@ export default function CustomerStatus() {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now() / 1000);
+  const [shredPressed, setShredPressed] = useState(false);
   const delay = useRef(2000);
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!local) return undefined;
@@ -54,12 +57,23 @@ export default function CustomerStatus() {
   }, [sid, local]);
 
   async function shredNow() {
+    setShredPressed(true);
     try {
       setStatus(await customerApi.shred(sid, local.token).then((r) => ({ ...status, ...r })));
     } catch (e) {
       setError(`Shred failed: ${e.message}. Try again.`);
     }
   }
+
+  const st = status?.status;
+  const goingHome = Boolean(local) && (st === 'SHREDDED' || (shredPressed && TERMINAL.includes(st)));
+
+  useEffect(() => {
+    if (!goingHome) return undefined;
+    forgetSession(sid);
+    const t = setTimeout(() => navigate('/send', { replace: true }), HOME_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [goingHome, sid, navigate]);
 
   if (!local) {
     return (
@@ -69,7 +83,6 @@ export default function CustomerStatus() {
     );
   }
 
-  const st = status?.status;
   const left = status?.expires_at ? Math.max(0, Math.round(status.expires_at - now)) : null;
   return (
     <main className="customer status">
@@ -87,7 +100,8 @@ export default function CustomerStatus() {
             Shred Now
           </button>
         )}
-        {RETRYABLE.includes(st) && <p className="hint">To try again, scan the new QR code on the shop’s screen.</p>}
+        {goingHome && <p className="hint">Returning to the start…</p>}
+        {RETRYABLE.includes(st) && !goingHome && <p className="hint">To try again, scan the new QR code on the shop’s screen.</p>}
         {error && <p className="error">{error}</p>}
       </section>
     </main>

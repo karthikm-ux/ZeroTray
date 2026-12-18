@@ -22,6 +22,36 @@ class RecordingScheduler:
         self.live.pop(name, None)
 
 
+class RecordingAccounts:
+    """Stands in for Cognito: records which invite emails would have been sent."""
+
+    def __init__(self):
+        self.users: dict[str, dict] = {}
+        self.sent: list[tuple[str, str]] = []
+        self.fail_next = False
+
+    def invite(self, email, shop_name):
+        if self.fail_next:
+            self.fail_next = False
+            raise RuntimeError("cognito unavailable")
+        if email not in self.users:
+            self.users[email] = {"sub": f"sub-{uuid.uuid4()}", "signed_in": False}
+            self.sent.append(("invite", email))
+        return self.users[email]["sub"]
+
+    def resend_invite(self, email):
+        user = self.users.get(email)
+        if user is None or user["signed_in"]:
+            return False
+        self.sent.append(("resend", email))
+        return True
+
+
+class RecordingNotifier(list):
+    def notify(self, subject, message):
+        self.append((subject, message))
+
+
 def moto_db():
     os.environ.update(AWS_DEFAULT_REGION="ap-south-1", AWS_ACCESS_KEY_ID="test", AWS_SECRET_ACCESS_KEY="test")
     from moto import mock_aws
@@ -33,12 +63,13 @@ def moto_db():
     from zerotray.aws import DynamoDb
 
     client = boto3.client("dynamodb")
-    names = {t: f"test-{t}" for t in ("vendors", "vendor_sessions", "print_sessions", "idempotency")}
+    names = {t: f"test-{t}" for t in ("vendors", "vendor_sessions", "print_sessions", "idempotency", "applications")}
     keys = {
         "vendors": "sub",
         "vendor_sessions": "shop_session_id",
         "print_sessions": "session_id",
         "idempotency": "idempotency_pk",
+        "applications": "application_id",
     }
     for t, name in names.items():
         spec = {
@@ -75,7 +106,7 @@ def env(request, tmp_path):
         db, mock = moto_db()
     blobs = DiskBlobs(tmp_path / "blobs")
     sched = RecordingScheduler()
-    zerotray = ZeroTray(db, blobs, sched)
+    zerotray = ZeroTray(db, blobs, sched, RecordingNotifier(), RecordingAccounts())
     db.put(VENDORS, {"sub": "sub-a", "vendor_account_id": "sharma-xerox", "shop_name": "Sharma Xerox"})
     db.put(VENDORS, {"sub": "sub-b", "vendor_account_id": "other-shop", "shop_name": "Other"})
     yield zerotray, blobs, sched

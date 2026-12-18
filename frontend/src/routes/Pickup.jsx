@@ -3,6 +3,8 @@ import { useParams } from 'react-router-dom';
 import { getPacked, openPacked, readPackedFile } from '../lib/packed.js';
 import CustomerScan from './CustomerScan.jsx';
 
+const forgetKey = () => window.history.replaceState(window.history.state, '', window.location.pathname);
+
 export default function Pickup() {
   const { id } = useParams();
   const [secret] = useState(() => window.location.hash.slice(1));
@@ -10,7 +12,13 @@ export default function Pickup() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getPacked(id).then((j) => setJob(j ?? null), () => setJob(null));
+    getPacked(id).then(
+      (j) => {
+        if (j) forgetKey();
+        setJob(j ?? null);
+      },
+      () => setJob(null),
+    );
   }, [id]);
 
   async function load(file) {
@@ -19,6 +27,7 @@ export default function Pickup() {
     try {
       const restored = await readPackedFile(file, id, secret);
       (await openPacked(restored)).fill(0);
+      forgetKey();
       setJob(restored);
     } catch (e) {
       setError(e.message);
