@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
 import './landing.css';
+import ShredTrack from './ShredTrack.jsx';
 
 const INSTALLER = import.meta.env.VITE_INSTALLER_URL || 'https://github.com/karthikm-ux/ZeroTray/releases/latest/download/ZeroTray-Setup.exe';
 const REPO = 'https://github.com/karthikm-ux/ZeroTray';
@@ -16,19 +17,29 @@ export default function Landing() {
       </header>
       <main>
         <div className="wrap hero">
-          <h1>{t('landing.title')}</h1>
-          <p>{t('landing.intro')}</p>
-          <div className="actions">
-            <Link className="button primary" to="/send">
-              {t('landing.print')}
-            </Link>
-            <a className="button outline" href={INSTALLER}>
-              {t('landing.downloadApp')}
-            </a>
+          <div className="hero-text">
+            <h1>{t('landing.title')}</h1>
+            <p className="lede">{t('landing.intro')}</p>
+            <div className="actions">
+              <Link className="button primary" to="/send">
+                {t('landing.print')}
+              </Link>
+              <a className="button outline" href={INSTALLER}>
+                {t('landing.downloadApp')}
+              </a>
+            </div>
+            <p className="aside">
+              {t('landing.ownShop')} <Link to="/vendor/register">{t('landing.register')}</Link>
+            </p>
           </div>
-          <p className="aside">
-            {t('landing.ownShop')} <Link to="/vendor/register">{t('landing.register')}</Link>
-          </p>
+          <figure className="ticket-demo">
+            {/* An example, played once: the number a customer reads out at the counter, through to shredded. */}
+            <div className="ticket" aria-hidden="true">
+              <span className="ticket-number">#42</span>
+              <ShredTrack state="SHREDDED" />
+            </div>
+            <figcaption>{t('landing.ticket.caption')}</figcaption>
+          </figure>
         </div>
 
         <section className="band">
@@ -68,7 +79,7 @@ export default function Landing() {
           </section>
         </div>
 
-        <section className="band" id="shops">
+        <section className="band night" id="shops">
           <div className="wrap">
             <h2>{t('landing.forShops')}</h2>
             <p>{t('landing.shops.text')}</p>

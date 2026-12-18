@@ -33,7 +33,7 @@ export default function ShopCodeForm({ onShop }) {
         {t('code.label')}
         <input required autoCapitalize="characters" autoComplete="off" spellCheck="false" maxLength={9} placeholder="7UV-HYU" value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <button className="primary big" disabled={busy}>
+      <button className="secondary big" disabled={busy}>
         {t('code.connect')}
       </button>
       {error && <p className="error">{error}</p>}

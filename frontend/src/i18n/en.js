@@ -32,6 +32,12 @@ export default {
   'landing.footer.services': 'Runs on 13 AWS services, none of which can read your documents: {services}.',
   'landing.footer.code': 'See the code on GitHub',
   'landing.footer.hackathon': 'ZeroTray is a hackathon project. Try it with sample documents first.',
+  'landing.ticket.caption': 'What your phone shows at the counter',
+  'track.label': 'Your print job',
+  'track.sent': 'Sent',
+  'track.accepted': 'Accepted',
+  'track.printed': 'Printed',
+  'track.shredded': 'Shredded',
 
   'home.tagline': 'Print sensitive documents at a shop without leaving the file behind.',
   'home.atShop.title': 'I’m at the shop',

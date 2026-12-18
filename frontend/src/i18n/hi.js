@@ -32,6 +32,12 @@ export default {
   'landing.footer.services': '13 AWS सेवाओं पर चलता है, जिनमें से कोई भी आपके दस्तावेज़ नहीं पढ़ सकती: {services}।',
   'landing.footer.code': 'GitHub पर कोड देखें',
   'landing.footer.hackathon': 'ZeroTray एक हैकाथॉन प्रोजेक्ट है। पहले सैंपल दस्तावेज़ों से आज़माएँ।',
+  'landing.ticket.caption': 'काउंटर पर आपके फ़ोन पर यही दिखता है',
+  'track.label': 'आपका प्रिंट',
+  'track.sent': 'भेजा गया',
+  'track.accepted': 'स्वीकार हुआ',
+  'track.printed': 'प्रिंट हुआ',
+  'track.shredded': 'नष्ट किया गया',
 
   'home.tagline': 'दुकान पर संवेदनशील दस्तावेज़ प्रिंट करें, बिना फ़ाइल पीछे छोड़े।',
   'home.atShop.title': 'मैं दुकान पर हूँ',

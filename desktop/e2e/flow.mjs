@@ -195,7 +195,7 @@ try {
   check(refused.includes('not a real printer'), `renamed PDF printer accepted: ${refused}`);
   log('only the real printer is offered, and a renamed PDF printer is refused');
   await shop.click('text=Print now');
-  await alice.waitForSelector('text=/^Shredded/', { timeout: 15000 });
+  await alice.waitForSelector('.state-SHREDDED', { timeout: 15000 });
   const [p1] = await prints();
   const sizes = await pagesOf(p1);
   writeFileSync(join(shots, '4-print.pdf'), Buffer.from(p1.pdf, 'base64'));
@@ -234,7 +234,7 @@ try {
   await shop.click('button.primary.big');
   await shop.waitForSelector('.modal select option:has-text("Counter HP")', { state: 'attached' });
   await shop.click('text=Print now');
-  await bob.waitForSelector('text=/^Shredded/', { timeout: 15000 });
+  await bob.waitForSelector('.state-SHREDDED', { timeout: 15000 });
   const p2 = (await prints())[1];
   check((await pagesOf(p2)).length === 2 && p2.red.every((n) => n === 0), 'packed photos printed wrong');
   check(p2.dark.every((n) => n > 100000), `photos printed blank: ${p2.dark}`);

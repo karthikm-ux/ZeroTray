@@ -1,0 +1,50 @@
+/*
+  ZeroTray theme tokens. Every colour, radius and shadow on the site comes from these variables, so a seasonal or
+  festival theme only has to define a new [data-theme='…'] block; src/theme/theme.js picks the active one.
+  Rules for any new theme:
+  - Text on --bg, --bg-surface and --bg-glass, and --cta-ink on --cta, must reach WCAG AA contrast (4.5:1).
+  - --redact stays pure black: blacked-out areas are always solid #000, never tinted, blurred or themed.
+*/
+
+:root,
+[data-theme='winter'] {
+  /* Winter: frost and snow surfaces, winter-night ink, glacier blue for links and focus, warm ember for the one
+     action that matters on each screen. */
+  --bg: #e9f1f6;
+  --bg-surface: #fbfdfe;
+  --bg-glass: rgb(251 253 254 / 0.78);
+  --bg-sunken: #dde8ef;
+  --bg-night: #0c2231;
+  --hero-gradient: radial-gradient(120% 70% at 85% -10%, #cfe2ee 0%, rgb(207 226 238 / 0) 60%),
+    linear-gradient(180deg, #dfeaf1 0%, #e9f1f6 55%);
+
+  --ink: #0c2231;
+  --ink-on-night: #e7f0f6;
+  --muted: #49606f;
+  --muted-on-night: #a9bfcd;
+  --line: #c9d8e2;
+  --line-glass: rgb(255 255 255 / 0.9);
+
+  --accent-primary: #1f6c93;
+  --accent-soft: #d6e7f1;
+  --cta: #f4b04a;
+  --cta-hover: #f7c16e;
+  --cta-ink: #1d1404;
+
+  --danger: #b42318;
+  --ok: #1c7c4b;
+  --warn: #9a5306;
+  --redact: #000;
+  --focus: #1f6c93;
+
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil',
+    sans-serif;
+  --font-code: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+
+  --radius-panel: 22px;
+  --radius-control: 12px;
+  --radius-chip: 8px;
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 18px 40px -24px rgb(12 34 49 / 0.35);
+  --shadow-cta: 0 1px 0 rgb(255 255 255 / 0.55) inset, 0 8px 18px -10px rgb(161 92 7 / 0.65);
+}
