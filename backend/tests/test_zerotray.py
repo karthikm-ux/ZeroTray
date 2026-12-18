@@ -280,3 +280,33 @@ def test_a_blocked_shop_is_locked_out_at_once(env):
     zerotray.db.put(VENDORS, {**row, "disabled": True})
     assert err(zerotray.open_qr, "sub-a", {"vendor_pub": pub()}) == (403, "vendor_disabled")
     assert err(zerotray.vendor_jobs, "sub-a", {}) == (403, "vendor_disabled")
+
+
+def test_a_block_made_while_a_qr_opens_is_kept(env):
+    zerotray = env[0]
+    db = zerotray.db
+    real_get = db.get
+
+    def get_then_block(table, key):
+        row = real_get(table, key)
+        if table == VENDORS:
+            db.transact(
+                [
+                    {
+                        "op": "update",
+                        "table": VENDORS,
+                        "key": "sub-a",
+                        "expect": {},
+                        "expect_gt": {},
+                        "set": {"disabled": True},
+                        "remove": [],
+                    }
+                ]
+            )
+        return row
+
+    db.get = get_then_block
+    zerotray.open_qr("sub-a", {"vendor_pub": pub()})
+    db.get = real_get
+    assert db.get(VENDORS, {"sub": "sub-a"})["disabled"] is True
+    assert err(zerotray.open_qr, "sub-a", {"vendor_pub": pub()}) == (403, "vendor_disabled")

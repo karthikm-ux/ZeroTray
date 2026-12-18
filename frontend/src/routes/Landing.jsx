@@ -1,48 +1,51 @@
 import { Link } from 'react-router-dom';
+import { useT } from '../i18n/index.jsx';
 import './landing.css';
 
 const INSTALLER = import.meta.env.VITE_INSTALLER_URL || 'https://github.com/karthikm-ux/ZeroTray/releases/latest/download/ZeroTray-Setup.exe';
 const REPO = 'https://github.com/karthikm-ux/ZeroTray';
+const SERVICES = 'Amplify, API Gateway, Lambda, S3, KMS, DynamoDB, Cognito, EventBridge, SQS, SNS, CloudWatch, IAM, CloudFormation';
 
 export default function Landing() {
+  const t = useT();
   return (
     <div className="landing">
       <header className="wrap">
         <strong>ZeroTray</strong>
-        <a href="#shops">For print shops</a>
+        <a href="#shops">{t('landing.forShops')}</a>
       </header>
       <main>
         <div className="wrap hero">
-          <h1>Zero-knowledge, burn-after-print document sharing.</h1>
-          <p>For travellers printing IDs at hotels and students printing admit cards at cyber cafés. No WhatsApp history, and no file left behind on the shop’s PC.</p>
+          <h1>{t('landing.title')}</h1>
+          <p>{t('landing.intro')}</p>
           <div className="actions">
             <Link className="button primary" to="/send">
-              Print a document
+              {t('landing.print')}
             </Link>
             <a className="button outline" href={INSTALLER}>
-              Download vendor app (.exe)
+              {t('landing.downloadApp')}
             </a>
           </div>
           <p className="aside">
-            Own a print shop? <Link to="/vendor/register">Register your print shop</Link>
+            {t('landing.ownShop')} <Link to="/vendor/register">{t('landing.register')}</Link>
           </p>
         </div>
 
         <section className="band">
           <div className="wrap">
-            <h2>How it works</h2>
+            <h2>{t('landing.how')}</h2>
             <ol className="steps">
               <li>
-                <h3>Encrypt in the browser</h3>
-                <p>Your PDF or photos are prepared and locked on your phone with AES-256-GCM and ECDH P-256, before anything is sent.</p>
+                <h3>{t('landing.step1.title')}</h3>
+                <p>{t('landing.step1.text')}</p>
               </li>
               <li>
-                <h3>Blind AWS handoff</h3>
-                <p>AWS holds the locked file briefly, behind links that last 60 seconds to upload and 30 to download. It never has the key.</p>
+                <h3>{t('landing.step2.title')}</h3>
+                <p>{t('landing.step2.text')}</p>
               </li>
               <li>
-                <h3>Print and shred</h3>
-                <p>The shop sees only a black card with the page count, or with Safe Preview your pages with the boxes you marked blacked out. It can’t pick a PDF printer or change your copies, and the file is deleted after printing.</p>
+                <h3>{t('landing.step3.title')}</h3>
+                <p>{t('landing.step3.text')}</p>
               </li>
             </ol>
           </div>
@@ -50,31 +53,31 @@ export default function Landing() {
 
         <div className="wrap plain two">
           <section>
-            <h2>At the shop</h2>
-            <p>Scan the QR on the counter and print in seconds. No account, no app.</p>
-            <Link to="/s">Scan a shop QR</Link>
+            <h2>{t('landing.atShop.title')}</h2>
+            <p>{t('landing.atShop.text')}</p>
+            <Link to="/s">{t('landing.atShop.link')}</Link>
           </section>
           <section>
-            <h2>Pack before you travel</h2>
-            <p>Prepare and lock documents at home. They stay on your phone until you release them at any ZeroTray shop.</p>
-            <Link to="/early">Pack a document</Link>
+            <h2>{t('landing.pack.title')}</h2>
+            <p>{t('landing.pack.text')}</p>
+            <Link to="/early">{t('landing.pack.link')}</Link>
           </section>
           <section>
-            <h2>What it can’t do</h2>
-            <p>Nobody can un-print paper. A dishonest shop could still photograph the page, so keep the watermark on for ID cards.</p>
+            <h2>{t('landing.limits.title')}</h2>
+            <p>{t('landing.limits.text')}</p>
           </section>
         </div>
 
         <section className="band" id="shops">
           <div className="wrap">
-            <h2>For print shops</h2>
-            <p>Register your shop and you get a login by email straight away. Install ZeroTray on the Windows PC connected to your printer, and jobs arrive in a queue.</p>
+            <h2>{t('landing.forShops')}</h2>
+            <p>{t('landing.shops.text')}</p>
             <div className="actions">
               <Link className="button primary" to="/vendor/register">
-                Register your print shop
+                {t('landing.register')}
               </Link>
               <a className="button outline" href={INSTALLER}>
-                Download for Windows
+                {t('landing.downloadWindows')}
               </a>
             </div>
           </div>
@@ -82,10 +85,9 @@ export default function Landing() {
       </main>
       <footer className="wrap">
         <p>
-          Runs on 13 AWS services, none of which can read your documents: Amplify, API Gateway, Lambda, S3, KMS, DynamoDB, Cognito, EventBridge, SQS, SNS, CloudWatch, IAM and
-          CloudFormation. <a href={REPO}>See the code on GitHub</a>
+          {t('landing.footer.services', { services: SERVICES })} <a href={REPO}>{t('landing.footer.code')}</a>
         </p>
-        <p>ZeroTray is a hackathon project. Try it with sample documents first.</p>
+        <p>{t('landing.footer.hackathon')}</p>
       </footer>
     </div>
   );

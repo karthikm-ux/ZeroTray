@@ -1,3 +1,4 @@
+import { tr } from '../i18n/index.jsx';
 import { decryptDocument, encryptDocument } from '../crypto/zfpv.js';
 import { b64url, unb64url } from './b64.js';
 
@@ -56,11 +57,11 @@ export const packedFile = (job) => new Blob([MAGIC, job.id, job.blob], { type: '
 
 export async function readPackedFile(file, id, secret) {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length < MAGIC.length + ID_BYTES + 28 || !MAGIC.every((b, i) => bytes[i] === b)) throw new Error('That is not a ZeroTray packed file');
+  if (bytes.length < MAGIC.length + ID_BYTES + 28 || !MAGIC.every((b, i) => bytes[i] === b)) throw new Error(tr('packed.notOurs'));
   const fileId = new TextDecoder().decode(bytes.subarray(MAGIC.length, MAGIC.length + ID_BYTES));
-  if (fileId !== id) throw new Error('That file belongs to a different pickup link');
+  if (fileId !== id) throw new Error(tr('packed.otherLink'));
   const raw = unb64url(secret);
-  if (raw.length !== 32) throw new Error('This pickup link is incomplete');
+  if (raw.length !== 32) throw new Error(tr('packed.incomplete'));
   return { id, pages: null, created_at: Date.now(), key: await importKey(raw), blob: bytes.slice(MAGIC.length + ID_BYTES) };
 }
 

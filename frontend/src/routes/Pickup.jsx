@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { useT } from '../i18n/index.jsx';
 import { getPacked, openPacked, readPackedFile } from '../lib/packed.js';
+import { explain } from '../lib/send.js';
 import CustomerScan from './CustomerScan.jsx';
 
 const forgetKey = () => window.history.replaceState(window.history.state, '', window.location.pathname);
 
 export default function Pickup() {
+  const t = useT();
   const { id } = useParams();
   const [secret] = useState(() => window.location.hash.slice(1));
   const [job, setJob] = useState(undefined);
@@ -30,7 +33,7 @@ export default function Pickup() {
       forgetKey();
       setJob(restored);
     } catch (e) {
-      setError(e.message);
+      setError(explain(e));
     }
   }
 
@@ -39,13 +42,13 @@ export default function Pickup() {
   return (
     <main className="customer">
       <section className="card">
-        <h2>Open your packed file</h2>
-        <p className="hint">The document isn’t in this browser. Choose the .zerotray file you saved with this link.</p>
+        <h1>{t('pickup.title')}</h1>
+        <p className="hint">{t('pickup.notHere')}</p>
         <label className="file-pick">
-          <span>Choose the .zerotray file</span>
+          <span>{t('pickup.choose')}</span>
           <input type="file" onChange={(e) => load(e.target.files[0])} />
         </label>
-        <p className="hint">No file? The link alone can’t recover it. Pack the document again.</p>
+        <p className="hint">{t('pickup.noFile')}</p>
         {error && <p className="error">{error}</p>}
       </section>
     </main>
