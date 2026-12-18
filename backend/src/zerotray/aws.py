@@ -203,6 +203,52 @@ class EventBridgeScheduler:
                 raise
 
 
+class CognitoAccounts:
+    """Shop logins. The pool only allows admin-created users, so this is the only way an account comes to exist."""
+
+    def __init__(self, pool_id: str):
+        self.pool_id = pool_id
+        self.client = boto3.client("cognito-idp")
+
+    def invite(self, email: str, shop_name: str) -> str:
+        try:
+            user = self.client.admin_create_user(
+                UserPoolId=self.pool_id,
+                Username=email,
+                UserAttributes=[
+                    {"Name": "email", "Value": email},
+                    {"Name": "email_verified", "Value": "true"},
+                    {"Name": "name", "Value": shop_name},
+                ],
+                DesiredDeliveryMediums=["EMAIL"],
+            )["User"]
+            attributes = user["Attributes"]
+        except self.client.exceptions.UsernameExistsException:
+            attributes = self.client.admin_get_user(UserPoolId=self.pool_id, Username=email)["UserAttributes"]
+        return next(a["Value"] for a in attributes if a["Name"] == "sub")
+
+    def resend_invite(self, email: str) -> bool:
+        try:
+            user = self.client.admin_get_user(UserPoolId=self.pool_id, Username=email)
+        except self.client.exceptions.UserNotFoundException:
+            return False
+        if user["UserStatus"] != "FORCE_CHANGE_PASSWORD":
+            return False
+        self.client.admin_create_user(
+            UserPoolId=self.pool_id, Username=email, MessageAction="RESEND", DesiredDeliveryMediums=["EMAIL"]
+        )
+        return True
+
+
+class SnsNotifier:
+    def __init__(self, topic_arn: str):
+        self.topic_arn = topic_arn
+        self.client = boto3.client("sns")
+
+    def notify(self, subject: str, message: str) -> None:
+        self.client.publish(TopicArn=self.topic_arn, Subject=subject, Message=message)
+
+
 def zerotray_from_env() -> ZeroTray:
     env = os.environ
     tables = {
@@ -210,8 +256,15 @@ def zerotray_from_env() -> ZeroTray:
         "vendor_sessions": env["VENDOR_SESSIONS_TABLE"],
         "print_sessions": env["PRINT_SESSIONS_TABLE"],
         "idempotency": env["IDEMPOTENCY_TABLE"],
+        "applications": env["APPLICATIONS_TABLE"],
     }
     scheduler = EventBridgeScheduler(
         env["SCHEDULER_ROLE_ARN"], env["SHRED_LAMBDA_ARN"], env["SCHEDULE_GROUP"], env["SCHEDULER_DLQ_ARN"]
     )
-    return ZeroTray(DynamoDb(tables), S3Blobs(env["BLOB_BUCKET"]), scheduler)
+    return ZeroTray(
+        DynamoDb(tables),
+        S3Blobs(env["BLOB_BUCKET"]),
+        scheduler,
+        SnsNotifier(env["ADMIN_TOPIC_ARN"]),
+        CognitoAccounts(env["USER_POOL_ID"]),
+    )

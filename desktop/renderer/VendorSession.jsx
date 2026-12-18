@@ -4,7 +4,7 @@ import { DecryptError, decryptDocument, vendorUnwrap, verifyDownload, zero } fro
 import { downloadBlob } from '../../frontend/src/lib/api.js';
 import { destroyCanvas, openPdf, parsePageRange, renderPageToCanvas } from '../../frontend/src/pdf/render.js';
 import { vendorApi } from './lib/vendorApi.js';
-import { drawBlurred } from './pdf/blur.js';
+import { drawBlackedOut } from './pdf/blackout.js';
 import { printJob, printState } from './pdf/printCanvas.js';
 import { stampWatermark, watermarkText } from './pdf/watermark.js';
 import PrintModal from './PrintModal.jsx';
@@ -103,17 +103,19 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
     };
   }, []);
 
+  const preview = meta?.privacy_mode === 'safe_preview';
+
   useEffect(() => {
-    if (phase !== 'ready' && phase !== 'printing') return undefined;
+    if (!preview || (phase !== 'ready' && phase !== 'printing')) return undefined;
     let cancelled = false;
     const pageNum = meta.printPages[pageIdx];
     (async () => {
       try {
         const crisp = await renderPageToCanvas(pdfRef.current.doc, pageNum, SCREEN_WIDTH_PX);
         const screen = document.createElement('canvas');
-        drawBlurred(screen, crisp, meta.privacy_mode, regionsRef.current[pageNum] || []);
-        stampWatermark(screen, watermarkText([claim.vendor_account_id, `#${claim.counter_tag}`]));
+        drawBlackedOut(screen, crisp, regionsRef.current[pageNum] || []);
         destroyCanvas(crisp);
+        stampWatermark(screen, watermarkText([claim.vendor_account_id, `#${claim.counter_tag}`]));
         if (cancelled || closingRef.current) return destroyCanvas(screen);
         destroyCanvas(canvasRef.current);
         screen.className = 'screen-page';
@@ -126,7 +128,7 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
     return () => {
       cancelled = true;
     };
-  }, [phase === 'ready' || phase === 'printing', pageIdx, meta]);
+  }, [preview, phase === 'ready' || phase === 'printing', pageIdx, meta]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -244,22 +246,36 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
         </button>
         {message && <p className="error">{message}</p>}
       </aside>
-      <div className="screen-area">
-        {pages.length > 1 && (
-          <div className="pager">
-            <button className="secondary" disabled={pageIdx === 0} onClick={() => setPageIdx((i) => i - 1)}>
-              ‹
-            </button>
-            <span>
-              Page {pages[pageIdx]} ({pageIdx + 1}/{pages.length})
-            </span>
-            <button className="secondary" disabled={pageIdx === pages.length - 1} onClick={() => setPageIdx((i) => i + 1)}>
-              ›
-            </button>
-          </div>
-        )}
-        <div className="screen-pages" ref={screenRef} />
-      </div>
+      {preview && (phase === 'ready' || phase === 'printing') ? (
+        <div className="screen-area">
+          {pages.length > 1 && (
+            <div className="pager">
+              <button className="secondary" disabled={pageIdx === 0} onClick={() => setPageIdx((i) => i - 1)}>
+                ‹
+              </button>
+              <span>
+                Page {pages[pageIdx]} ({pageIdx + 1}/{pages.length})
+              </span>
+              <button className="secondary" disabled={pageIdx === pages.length - 1} onClick={() => setPageIdx((i) => i + 1)}>
+                ›
+              </button>
+            </div>
+          )}
+          <div className="screen-pages" ref={screenRef} />
+        </div>
+      ) : (
+        <div className={`doc-card ${phase === 'ready' || phase === 'printing' ? 'ready' : ''}`} aria-label="Document details">
+          <div className="doc-card-tag">#{claim.counter_tag}</div>
+          <p className="doc-card-specs">
+            {pages.length || claim.meta.pages} {(pages.length || claim.meta.pages) === 1 ? 'page' : 'pages'} · A4 · {claim.meta.color_mode === 'bw' ? 'B&W' : 'Colour'}
+          </p>
+          <p className="doc-card-specs">
+            {claim.meta.copies} {claim.meta.copies === 1 ? 'copy' : 'copies'}
+            {claim.meta.duplex ? ' · double-sided' : ''}
+          </p>
+          <p className="doc-card-note">{{ fetching: 'Fetching…', decrypting: 'Decrypting…', printing: 'Printing…', ready: 'Content hidden. Only the printer receives the pages.' }[phase]}</p>
+        </div>
+      )}
       {choosing && (
         <PrintModal
           meta={meta}

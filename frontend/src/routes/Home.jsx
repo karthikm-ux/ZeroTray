@@ -15,9 +15,9 @@ export default function Home() {
       </header>
       <section className="card">
         <h2>I’m at the shop</h2>
-        <p className="hint">Scan the QR on the shop’s screen with your phone’s camera, or type its code.</p>
+        <p className="hint">Scan the QR on the shop’s screen, or type the code under it.</p>
         <Link className="button primary big" to="/s">
-          Enter shop code
+          Scan or enter shop code
         </Link>
       </section>
       <section className="card">

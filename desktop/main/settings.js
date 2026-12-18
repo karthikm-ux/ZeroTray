@@ -14,13 +14,14 @@ export function cleanAddress(text) {
   return (url.origin + url.pathname).replace(/\/+$/, '');
 }
 
-export function settingsFile(path) {
+export function settingsFile(path, live = {}) {
+  const defaults = { ...DEFAULTS, ...live };
   let current;
   try {
-    current = { ...DEFAULTS, ...JSON.parse(readFileSync(path, 'utf8')) };
+    current = { ...defaults, ...JSON.parse(readFileSync(path, 'utf8')) };
   } catch (e) {
     if (e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e;
-    current = { ...DEFAULTS };
+    current = { ...defaults };
   }
   return {
     get: () => current,

@@ -1,7 +1,7 @@
 import pytest
 from conftest import META, handoff_body, idem, pub, upload
 
-from zerotray.model import PRINT_SESSIONS, ApiError
+from zerotray.model import PRINT_SESSIONS, VENDORS, ApiError
 
 
 def err(fn, *args):
@@ -175,3 +175,108 @@ def test_abuse_limits(env):
         400,
         "invalid_pages",
     )
+
+
+def test_job_that_expires_while_being_accepted_is_never_handed_over(env, monkeypatch):
+    zerotray, blobs, sched = env
+    created = zerotray.create_session({"shop_session_id": zerotray.open_qr("sub-a", {"vendor_pub": pub()})["shop_session_id"]})
+    sid = created["session_id"]
+    sha = upload(zerotray, blobs, created)
+    zerotray.handoff(created["customer_token"], idem(), sid, handoff_body(sha))
+    check_file = blobs.head_sha256
+
+    def slow_check(key):
+        monkeypatch.setattr("zerotray.service.now", lambda: created["expires_at"])
+        return check_file(key)
+
+    monkeypatch.setattr(blobs, "head_sha256", slow_check)
+    assert err(zerotray.claim, "sub-a", sid) == (410, "expired")
+    assert sched.live == {f"shred-{sid}": created["expires_at"]}
+    assert zerotray.vendor_status("sub-a", sid)["status"] == "HANDED_OFF"
+
+
+def test_unaccepted_job_is_deleted_by_its_own_timer(env, monkeypatch):
+    zerotray, blobs, sched = env
+    _, created, _ = handed_off(zerotray, blobs)
+    sid = created["session_id"]
+    assert sched.live == {f"shred-{sid}": created["expires_at"]}
+    monkeypatch.setattr("zerotray.service.now", lambda: created["expires_at"])
+    assert zerotray.expire(sid) == {"status": "EXPIRED"}
+    assert blobs.head_sha256(f"sessions/{sid}.bin") is None
+    assert sched.live == {}
+
+
+def test_claim_replaces_the_wait_timer_and_a_stale_firing_is_ignored(env):
+    zerotray, blobs, sched = env
+    _, created, _ = handed_off(zerotray, blobs)
+    sid = created["session_id"]
+    claim = zerotray.claim("sub-a", sid)
+    assert sched.live == {f"shred-{sid}": claim["deadline"]}
+    assert zerotray.expire(sid) == {"status": "CLAIMED"}
+    assert blobs.head_sha256(f"sessions/{sid}.bin") is not None
+
+
+SHOP = {"shop_name": "Anna Prints", "owner_name": "Anna", "phone": "+91 98765 43210", "address": "Pune"}
+
+
+def sign_up(zerotray, email, ip="203.0.113.7"):
+    return zerotray.apply({**SHOP, "email": email}, ip)
+
+
+def test_signup_gives_a_working_shop_without_any_admin_step(env):
+    zerotray = env[0]
+    sign_up(zerotray, "anna@example.com")
+    sub = zerotray.accounts.users["anna@example.com"]["sub"]
+    assert zerotray.open_qr(sub, {"vendor_pub": pub()})["shop_name"] == "Anna Prints"
+    assert zerotray.accounts.sent == [("invite", "anna@example.com")]
+
+
+def test_signups_are_capped_per_network_and_per_day(env):
+    zerotray = env[0]
+    for i in range(5):
+        sign_up(zerotray, f"shop{i}@example.com", ip="198.51.100.1")
+    assert err(zerotray.apply, {**SHOP, "email": "shop5@example.com"}, "198.51.100.1") == (429, "signup_limit")
+    for i in range(5, 20):
+        sign_up(zerotray, f"shop{i}@example.com", ip=f"198.51.100.{i}")
+    assert err(zerotray.apply, {**SHOP, "email": "late@example.com"}, "192.0.2.99") == (429, "signup_limit")
+    assert len(zerotray.accounts.sent) == 20
+
+
+def test_an_interrupted_signup_finishes_on_the_next_try(env):
+    zerotray = env[0]
+    zerotray.accounts.fail_next = True
+    try:
+        sign_up(zerotray, "anna@example.com")
+    except RuntimeError:
+        pass
+    assert zerotray.accounts.sent == []
+    sign_up(zerotray, "anna@example.com")
+    sub = zerotray.accounts.users["anna@example.com"]["sub"]
+    assert zerotray.db.get(VENDORS, {"sub": sub}) is not None
+    assert zerotray.accounts.sent == [("invite", "anna@example.com")]
+    assert len(zerotray.notifier) == 1
+
+
+def test_an_unused_login_gets_a_new_password_at_most_once_a_day(env, monkeypatch):
+    zerotray = env[0]
+    t = 1_900_000_000
+    monkeypatch.setattr("zerotray.service.now", lambda: t)
+    sign_up(zerotray, "anna@example.com")
+    sign_up(zerotray, "anna@example.com")
+    assert zerotray.accounts.sent == [("invite", "anna@example.com")]
+    t += 24 * 3600
+    sign_up(zerotray, "anna@example.com")
+    sign_up(zerotray, "anna@example.com")
+    assert zerotray.accounts.sent == [("invite", "anna@example.com"), ("resend", "anna@example.com")]
+    zerotray.accounts.users["anna@example.com"]["signed_in"] = True
+    t += 24 * 3600
+    sign_up(zerotray, "anna@example.com")
+    assert zerotray.accounts.sent[-1] == ("resend", "anna@example.com") and len(zerotray.accounts.sent) == 2
+
+
+def test_a_blocked_shop_is_locked_out_at_once(env):
+    zerotray = env[0]
+    row = zerotray.db.get(VENDORS, {"sub": "sub-a"})
+    zerotray.db.put(VENDORS, {**row, "disabled": True})
+    assert err(zerotray.open_qr, "sub-a", {"vendor_pub": pub()}) == (403, "vendor_disabled")
+    assert err(zerotray.vendor_jobs, "sub-a", {}) == (403, "vendor_disabled")

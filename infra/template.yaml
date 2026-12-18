@@ -3,25 +3,31 @@ Transform: AWS::Serverless-2016-10-31
 Description: ZeroTray - zero-knowledge printing for print shops (ZFPV-1)
 
 Parameters:
-  AppOrigin:
+  AlertEmail:
     Type: String
-    Description: Amplify origin allowed by CORS, e.g. https://main.d123.amplifyapp.com
-  LocalDevOrigin:
-    Type: String
-    Default: http://localhost:5173
+    Default: ""
+    Description: Address emailed when a file deletion fails or a new shop signs up. Leave empty for no emails.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Globals:
   Function:
     Runtime: python3.12
+    Architectures: [arm64]
     MemorySize: 256
     Timeout: 10
     CodeUri: ../backend/src/
+    LoggingConfig: { LogGroup: !Ref Logs }
     Environment:
       Variables:
         VENDORS_TABLE: !Ref VendorsTable
         VENDOR_SESSIONS_TABLE: !Ref VendorSessionsTable
         PRINT_SESSIONS_TABLE: !Ref PrintSessionsTable
         IDEMPOTENCY_TABLE: !Ref IdempotencyTable
+        APPLICATIONS_TABLE: !Ref ApplicationsTable
+        USER_POOL_ID: !Ref VendorUserPool
+        ADMIN_TOPIC_ARN: !Ref AlertTopic
         BLOB_BUCKET: !Ref BlobBucket
         SCHEDULE_GROUP: !Ref ShredScheduleGroup
         SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
@@ -29,6 +35,12 @@ Globals:
         SHRED_LAMBDA_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-shred
 
 Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /${AWS::StackName}
+      RetentionInDays: 14
+
   BlobKey:
     Type: AWS::KMS::Key
     Properties:
@@ -68,7 +80,7 @@ Resources:
             AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins: [!Ref AppOrigin, !Ref LocalDevOrigin]
+          - AllowedOrigins: ["*"]
             AllowedMethods: [GET, POST]
             AllowedHeaders: ["*"]
             ExposedHeaders: [ETag, x-amz-checksum-sha256]
@@ -87,6 +99,14 @@ Resources:
             Action: s3:*
             Resource: [!GetAtt BlobBucket.Arn, !Sub "${BlobBucket.Arn}/*"]
             Condition: { Bool: { aws:SecureTransport: "false" } }
+          - Sid: DenyOldDownloadLinks
+            Effect: Deny
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${BlobBucket.Arn}/*"
+            Condition:
+              StringEquals: { s3:authType: REST-QUERY-STRING }
+              NumericGreaterThan: { s3:signatureAge: 90000 }
 
   VendorsTable:
     Type: AWS::DynamoDB::Table
@@ -135,11 +155,26 @@ Resources:
       KeySchema: [{ AttributeName: idempotency_pk, KeyType: HASH }]
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
 
+  ApplicationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: application_id, AttributeType: S }]
+      KeySchema: [{ AttributeName: application_id, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
   VendorUserPool:
     Type: AWS::Cognito::UserPool
     Properties:
       UserPoolName: !Sub ${AWS::StackName}-vendors
-      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: Your ZeroTray shop login
+          EmailMessage: !Sub >-
+            Your ZeroTray shop account is ready.<br><br>Username: {username}<br>Temporary password: {####}<br><br>
+            1. Install ZeroTray on the Windows PC connected to your printer: https://${DownloadsBranch.BranchName}.${Site.DefaultDomain}/ZeroTray-Setup.exe<br>
+            2. Sign in with these details and choose your own password. The temporary password works for 7 days.
       Policies:
         PasswordPolicy: { MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: true }
       AccountRecoverySetting:
@@ -150,6 +185,7 @@ Resources:
     Properties:
       UserPoolId: !Ref VendorUserPool
       GenerateSecret: false
+      WriteAttributes: [name]
       ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
       PreventUserExistenceErrors: ENABLED
       IdTokenValidity: 12
@@ -194,6 +230,9 @@ Resources:
     Properties:
       FunctionName: !Sub ${AWS::StackName}-customer
       Handler: zerotray.lambdas.api
+      Environment:
+        Variables:
+          USER_POOL_CLIENT_ID: !Ref VendorUserPoolClient
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref VendorSessionsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref PrintSessionsTable }
@@ -203,12 +242,20 @@ Resources:
               Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
               Resource: !Sub "${BlobBucket.Arn}/sessions/*"
             - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt BlobBucket.Arn
+            - Effect: Allow
               Action: [kms:GenerateDataKey, kms:Decrypt]
               Resource: !GetAtt BlobKey.Arn
             - Effect: Allow
-              Action: scheduler:DeleteSchedule
+              Action: [scheduler:CreateSchedule, scheduler:DeleteSchedule]
               Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ShredScheduleGroup}/*
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !GetAtt SchedulerRole.Arn
       Events:
+        Config: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /config } }
+        LookupCode: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: "/codes/{code}" } }
         CreateSession: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /sessions } }
         UploadUrl: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/sessions/{id}/upload-url" } }
         Handoff: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/sessions/{id}/handoff" } }
@@ -229,6 +276,9 @@ Resources:
               Action: [s3:GetObject, s3:DeleteObject]
               Resource: !Sub "${BlobBucket.Arn}/sessions/*"
             - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt BlobBucket.Arn
+            - Effect: Allow
               Action: [kms:GenerateDataKey, kms:Decrypt]
               Resource: !GetAtt BlobKey.Arn
             - Effect: Allow
@@ -246,6 +296,28 @@ Resources:
         Extend: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/extend", Auth: { Authorizer: CognitoJwt } } }
         Reject: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/reject", Auth: { Authorizer: CognitoJwt } } }
         VendorShred: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/shred", Auth: { Authorizer: CognitoJwt } } }
+
+  ApplyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-apply
+      Handler: zerotray.lambdas.api
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt ApplicationsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt VendorsTable.Arn
+            - Effect: Allow
+              Action: [cognito-idp:AdminCreateUser, cognito-idp:AdminGetUser]
+              Resource: !GetAtt VendorUserPool.Arn
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AlertTopic
+      Events:
+        Apply: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /vendor/apply } }
 
   ShredFunction:
     Type: AWS::Serverless::Function
@@ -281,7 +353,66 @@ Resources:
         Sweep:
           Type: ScheduleV2
           Properties:
-            ScheduleExpression: rate(15 minutes)
+            ScheduleExpression: rate(6 hours)
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  DeletionNotStartedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-deletion-not-started
+      AlarmDescription: A ZeroTray file deletion failed. Check the queue named in this alarm; the 1-day S3 expiry is the last backstop.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt ShredDeadLetterQueue.QueueName }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  DeletionFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-deletion-failed
+      AlarmDescription: A ZeroTray file deletion failed. Check the function named in this alarm; the 1-day S3 expiry is the last backstop.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ShredFunction }]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  CleanupFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-cleanup-failed
+      AlarmDescription: A ZeroTray file deletion failed. Check the function named in this alarm; the 1-day S3 expiry is the last backstop.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ReconcileFunction }]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
 
   HttpApi:
     Type: AWS::Serverless::HttpApi
@@ -294,7 +425,7 @@ Resources:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${VendorUserPool}
               audience: [!Ref VendorUserPoolClient]
       CorsConfiguration:
-        AllowOrigins: [!Ref AppOrigin, !Ref LocalDevOrigin]
+        AllowOrigins: ["*"]
         AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [authorization, content-type, x-customer-token, x-idempotency-key]
         MaxAge: 600
@@ -308,8 +439,58 @@ Resources:
         "POST /sessions":
           ThrottlingRateLimit: 5
           ThrottlingBurstLimit: 10
+        "POST /vendor/apply":
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+        "GET /codes/{code}":
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
+
+  Site:
+    Type: AWS::Amplify::App
+    Properties:
+      Name: !Ref AWS::StackName
+      Platform: WEB
+      CustomRules:
+        - { Source: "</^[^.]+$/>", Target: /index.html, Status: "200" }
+      CustomHeaders: |
+        customHeaders:
+          - pattern: '**/*'
+            headers:
+              - key: X-Content-Type-Options
+                value: nosniff
+              - key: Referrer-Policy
+                value: no-referrer
+              - key: X-Frame-Options
+                value: DENY
+              - key: Strict-Transport-Security
+                value: max-age=31536000
+              - key: Permissions-Policy
+                value: camera=(self), microphone=(), geolocation=()
+          - pattern: 'sw.js'
+            headers:
+              - key: Cache-Control
+                value: no-cache
+
+  WebBranch:
+    Type: AWS::Amplify::Branch
+    Properties:
+      AppId: !GetAtt Site.AppId
+      BranchName: app
+      Stage: PRODUCTION
+      EnableAutoBuild: false
+
+  DownloadsBranch:
+    Type: AWS::Amplify::Branch
+    Properties:
+      AppId: !GetAtt Site.AppId
+      BranchName: downloads
+      Stage: PRODUCTION
+      EnableAutoBuild: false
 
 Outputs:
+  AlertTopicArn:
+    Value: !Ref AlertTopic
   ApiUrl:
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
   UserPoolId:
@@ -318,7 +499,15 @@ Outputs:
     Value: !Ref VendorUserPoolClient
   VendorsTable:
     Value: !Ref VendorsTable
+  ApplicationsTable:
+    Value: !Ref ApplicationsTable
   BlobBucket:
     Value: !Ref BlobBucket
   BlobOrigin:
     Value: !Sub https://${BlobBucket}.s3.${AWS::Region}.amazonaws.com
+  SiteId:
+    Value: !GetAtt Site.AppId
+  WebUrl:
+    Value: !Sub https://${WebBranch.BranchName}.${Site.DefaultDomain}
+  DownloadsUrl:
+    Value: !Sub https://${DownloadsBranch.BranchName}.${Site.DefaultDomain}

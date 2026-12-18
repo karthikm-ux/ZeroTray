@@ -4,4 +4,5 @@ import VendorPortal from './VendorPortal.jsx';
 import './styles.css';
 
 const settings = await window.zerotray.getSettings();
+document.title = `ZeroTray ${settings.version}`;
 createRoot(document.getElementById('root')).render(<VendorPortal initialSettings={settings} />);

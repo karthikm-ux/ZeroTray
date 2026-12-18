@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('zerotray', {
   finishPrint: call('print:finish'),
   setJobOpen: call('job-open'),
   closedClean: call('closed-clean'),
+  setSignedIn: call('signed-in'),
   updateReady: call('update:ready'),
   installUpdate: call('update:install'),
   onClosing: listen('closing'),

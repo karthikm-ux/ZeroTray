@@ -44,6 +44,8 @@ export const customerApi = {
   shred: (sid, token) => call('POST', `/sessions/${id(sid)}/shred`, { token }),
 };
 
+export const applyShop = (application) => call('POST', '/vendor/apply', { body: application });
+
 export async function uploadBlob(upload, blob) {
   const form = new FormData();
   Object.entries(upload.fields).forEach(([k, v]) => form.append(k, v));

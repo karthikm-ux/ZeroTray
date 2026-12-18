@@ -53,6 +53,22 @@ class DevAuth:
         self.db.put(VENDORS, {"sub": sub, "vendor_account_id": vendor_account_id, "shop_name": shop_name})
         return password
 
+    def invite(self, email: str, shop_name: str) -> str:
+        """Local stand-in for Cognito's invite email: prints the password instead of sending it."""
+        users = self._users()
+        if email in users:
+            return users[email]["sub"]
+        password = secrets.token_urlsafe(12)
+        salt = secrets.token_bytes(16)
+        sub = str(uuid.uuid4())
+        users[email] = {"sub": sub, "salt": salt.hex(), "hash": password_hash(password, salt)}
+        self.users_path.write_text(json.dumps(users, indent=1))
+        print(f"[email] to {email}: {shop_name} can sign in to the shop app with password {password}", flush=True)
+        return sub
+
+    def resend_invite(self, email: str) -> bool:
+        return False
+
     def login(self, username: str, password: str) -> str | None:
         user = self._users().get(username)
         if not user or not hmac.compare_digest(password_hash(password, bytes.fromhex(user["salt"])), user["hash"]):

@@ -28,10 +28,8 @@ async function imageToJpeg(file) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-async function addImagePage(out, file) {
-  const jpeg = await imageToJpeg(file);
+async function addImagePage(out, jpeg) {
   const image = await out.embedJpg(jpeg);
-  jpeg.fill(0);
   const size = image.width > image.height ? [A4[1], A4[0]] : A4;
   const fit = Math.min((size[0] - 2 * MARGIN) / image.width, (size[1] - 2 * MARGIN) / image.height);
   const width = image.width * fit;
@@ -53,6 +51,19 @@ async function addPdfPages(out, file) {
 export async function filesToPdf(files) {
   if (files.length === 1 && isPdf(files[0])) return new Uint8Array(await files[0].arrayBuffer());
   const out = await PDFDocument.create();
-  for (const file of files) await (isPdf(file) ? addPdfPages(out, file) : addImagePage(out, file));
-  return out.save();
+  const usedUntilSaved = [];
+  try {
+    for (const file of files) {
+      if (isPdf(file)) {
+        await addPdfPages(out, file);
+      } else {
+        const jpeg = await imageToJpeg(file);
+        usedUntilSaved.push(jpeg);
+        await addImagePage(out, jpeg);
+      }
+    }
+    return await out.save();
+  } finally {
+    usedUntilSaved.forEach((jpeg) => jpeg.fill(0));
+  }
 }

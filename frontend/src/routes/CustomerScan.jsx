@@ -5,6 +5,7 @@ import { deletePacked, listPacked, openPacked } from '../lib/packed.js';
 import { parseQrFragment } from '../lib/qr.js';
 import { explain, sendEnvelope } from '../lib/send.js';
 import DocumentForm from './DocumentForm.jsx';
+import QrScanner from './QrScanner.jsx';
 import ShopCodeForm from './ShopCodeForm.jsx';
 import ShopConnect from './ShopConnect.jsx';
 
@@ -59,7 +60,8 @@ export default function CustomerScan({ pickup = null }) {
       {!qr && (
         <section className="card">
           <h2>Connect to the shop</h2>
-          <p className="hint">Scan the QR on the shop’s screen with your phone’s camera, or type the code shown under it.</p>
+          <p className="hint">Scan the QR on the shop’s screen, or type the code shown under it.</p>
+          <QrScanner onShop={setQr} />
           <ShopCodeForm onShop={setQr} />
         </section>
       )}
