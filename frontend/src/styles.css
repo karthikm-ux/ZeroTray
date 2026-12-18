@@ -98,3 +98,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .scanner video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #000; }
 .form-head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
 .form-head h2 { margin: 0; }
+
+.lang-bar { display: flex; justify-content: flex-end; padding: 0.5rem 1rem 0; max-width: 960px; margin: 0 auto; }
+.lang-bar select { width: auto; font-size: 0.95rem; padding: 0.3rem 0.5rem; }
+html:lang(hi) button, html:lang(hi) .button, html:lang(ta) button, html:lang(ta) .button { line-height: 1.45; }

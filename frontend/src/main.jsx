@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { LanguagePicker, LanguageProvider } from './i18n/index.jsx';
 import CustomerScan from './routes/CustomerScan.jsx';
 import CustomerStatus from './routes/CustomerStatus.jsx';
 import EarlyUpload from './routes/EarlyUpload.jsx';
@@ -14,6 +15,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorke
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    <LanguageProvider>
+    <LanguagePicker />
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
@@ -25,5 +28,6 @@ createRoot(document.getElementById('root')).render(
         <Route path="/pickup/:id" element={<Pickup />} />
       </Routes>
     </BrowserRouter>
+    </LanguageProvider>
   </StrictMode>,
 );

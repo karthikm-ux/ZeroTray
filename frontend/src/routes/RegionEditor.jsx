@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n/index.jsx';
 import { destroyCanvas, renderPageToCanvas } from '../pdf/render.js';
 
+// Aadhaar, PAN, Email and IFSC read the same in every language; the rest are translated.
+const TRANSLATED_KINDS = ['Manual', 'Phone', 'Account'];
+
 function PagePreview({ doc, pageNum, regions, onChange }) {
+  const t = useT();
+  const kindName = (kind) => (TRANSLATED_KINDS.includes(kind) ? t(`region.kind.${kind}`) : kind);
   const holder = useRef(null);
   const [drag, setDrag] = useState(null);
 
@@ -48,15 +54,15 @@ function PagePreview({ doc, pageNum, regions, onChange }) {
       <div ref={holder} className="page-holder" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         {regions.map((r, i) => (
           <div key={i} className={`region region-${r.kind === 'Manual' ? 'manual' : 'auto'}`} style={style(r.box)}>
-            <span className="region-label">{r.kind}</span>
-            <button type="button" className="region-remove" aria-label={`Remove ${r.kind} box`} onClick={() => onChange(regions.filter((_, j) => j !== i))}>
+            <span className="region-label">{kindName(r.kind)}</span>
+            <button type="button" className="region-remove" aria-label={t('region.remove', { kind: kindName(r.kind) })} onClick={() => onChange(regions.filter((_, j) => j !== i))}>
               ×
             </button>
           </div>
         ))}
         {live && <div className="region region-drawing" style={style(live)} />}
       </div>
-      <figcaption>Page {pageNum}</figcaption>
+      <figcaption>{t('region.page', { n: pageNum })}</figcaption>
     </figure>
   );
 }
