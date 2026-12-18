@@ -12,6 +12,12 @@ trap 'rm -rf "$WORK"' EXIT
 export SAM_CLI_TELEMETRY=0
 export AWS_REGION=ap-southeast-2 AWS_DEFAULT_REGION=ap-southeast-2
 
+# On Windows the SAM CLI is sam.cmd, which Git Bash can't run by the bare name `sam`.
+SAM_WINDOWS="/c/Program Files/Amazon/AWSSAMCLI/bin/sam.cmd"
+if ! command -v sam > /dev/null && [[ -f $SAM_WINDOWS ]]; then
+  sam() { "$SAM_WINDOWS" "$@"; }
+fi
+
 # aws --output text, minus the \r the Windows AWS CLI puts before each newline
 awstext() {
   aws "$@" --output text | tr -d '\r'
