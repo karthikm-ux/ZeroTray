@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { pageCount, useT } from '../i18n/index.jsx';
 import { deletePacked, listPacked } from '../lib/packed.js';
 
 export default function Home() {
+  const t = useT();
   const [packed, setPacked] = useState([]);
   useEffect(() => {
     listPacked().then(setPacked, () => setPacked([]));
@@ -11,32 +13,32 @@ export default function Home() {
     <main className="customer">
       <header className="brand">
         <h1>ZeroTray</h1>
-        <p>Print sensitive documents at a shop without leaving the file behind.</p>
+        <p>{t('home.tagline')}</p>
       </header>
       <section className="card">
-        <h2>I’m at the shop</h2>
-        <p className="hint">Scan the QR on the shop’s screen, or type the code under it.</p>
+        <h2>{t('home.atShop.title')}</h2>
+        <p className="hint">{t('home.atShop.hint')}</p>
         <Link className="button primary big" to="/s">
-          Scan or enter shop code
+          {t('home.atShop.button')}
         </Link>
       </section>
       <section className="card">
-        <h2>Pack before I travel</h2>
-        <p className="hint">Prepare and encrypt documents at home. They stay on this device until you reach a shop.</p>
+        <h2>{t('home.pack.title')}</h2>
+        <p className="hint">{t('home.pack.hint')}</p>
         <Link className="button secondary big" to="/early">
-          Pack a document
+          {t('home.pack.button')}
         </Link>
       </section>
       {packed.length > 0 && (
         <section className="card">
-          <h2>Packed on this device</h2>
+          <h2>{t('home.packed.title')}</h2>
           {packed.map((job) => (
             <div key={job.id} className="packed-row">
               <span>
-                {job.pages} {job.pages === 1 ? 'page' : 'pages'} · {new Date(job.created_at).toLocaleDateString()}
+                {pageCount(job.pages)} · {new Date(job.created_at).toLocaleDateString()}
               </span>
               <button className="secondary" onClick={() => deletePacked(job.id).then(() => setPacked((js) => js.filter((j) => j.id !== job.id)))}>
-                Delete
+                {t('common.delete')}
               </button>
             </div>
           ))}

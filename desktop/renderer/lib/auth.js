@@ -2,6 +2,21 @@ import { call } from '../../../frontend/src/lib/api.js';
 
 const REGION = /^[a-z]{2}-[a-z]+-\d$/;
 const WRONG_LOGIN = 'Wrong username or password';
+const PASSWORD_RULES = 'Use at least 12 characters, with a capital letter, a small letter, a number and a symbol.';
+const COGNITO_ERRORS = {
+  CodeMismatchException: 'That code is wrong. Check the latest email from ZeroTray.',
+  ExpiredCodeException: 'That code has expired. Ask for a new one.',
+  LimitExceededException: 'Too many attempts. Wait a few minutes, then try again.',
+  TooManyRequestsException: 'Too many attempts. Wait a few minutes, then try again.',
+  TooManyFailedAttemptsException: 'Too many attempts. Wait a few minutes, then try again.',
+  InvalidPasswordException: PASSWORD_RULES,
+};
+const NOT_AUTHORIZED = {
+  'Incorrect username or password.': WRONG_LOGIN,
+  'User is disabled.': 'This shop account has been blocked. Contact the ZeroTray team.',
+  'User password cannot be reset in the current state.':
+    'This account has not been set up yet. Sign in with the temporary password from your welcome email. If it has expired, register again with the same email to get a new one.',
+};
 let token = null;
 
 export class NewPasswordNeeded extends Error {}
@@ -22,10 +37,38 @@ async function cognito(region, action, request) {
     credentials: 'omit',
   });
   const data = await res.json();
-  if (data.__type === 'NotAuthorizedException') throw new Error(data.message === 'Incorrect username or password.' ? WRONG_LOGIN : data.message);
-  if (data.__type === 'InvalidPasswordException') throw new Error('Use at least 12 characters, with a capital letter, a small letter, a number and a symbol.');
+  const type = data.__type?.split('#').pop();
+  if (type === 'NotAuthorizedException') throw new Error(NOT_AUTHORIZED[data.message] ?? data.message);
+  if (COGNITO_ERRORS[type]) throw new Error(COGNITO_ERRORS[type]);
   if (!res.ok) throw new Error(`Sign-in failed: ${data.message || `HTTP ${res.status}`}`);
   return data;
+}
+
+async function cognitoConfig() {
+  let config;
+  try {
+    config = await call('GET', '/config');
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error('No internet connection, or ZeroTray can’t be reached.');
+    throw e;
+  }
+  if (!config.cognito) throw new Error('Password reset works only with the live ZeroTray service.');
+  if (!REGION.test(config.cognito.region)) throw new Error('The relay sent an invalid sign-in address');
+  return config.cognito;
+}
+
+const asUsername = (username) => (username.includes('@') ? username.trim().toLowerCase() : username.trim());
+
+// Emails a reset code to the shop's verified address. Cognito answers the same way for unknown accounts,
+// so this never reveals which emails have shops.
+export async function requestPasswordReset(username) {
+  const { region, client_id: ClientId } = await cognitoConfig();
+  await cognito(region, 'ForgotPassword', { ClientId, Username: asUsername(username) });
+}
+
+export async function confirmPasswordReset(username, code, password) {
+  const { region, client_id: ClientId } = await cognitoConfig();
+  await cognito(region, 'ConfirmForgotPassword', { ClientId, Username: asUsername(username), ConfirmationCode: code.trim(), Password: password });
 }
 
 async function cognitoLogin({ region, client_id: ClientId }, username, PASSWORD, NEW_PASSWORD) {
