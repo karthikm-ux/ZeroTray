@@ -12,6 +12,7 @@ export const ERRORS = {
 export const explain = (e) => ERRORS[e.message] || e.message;
 
 export const loadSession = (sid) => JSON.parse(sessionStorage.getItem(`zerotray.s.${sid}`));
+export const forgetSession = (sid) => sessionStorage.removeItem(`zerotray.s.${sid}`);
 const saveSession = (sid, data) => sessionStorage.setItem(`zerotray.s.${sid}`, JSON.stringify(data));
 
 export async function connect(qr) {

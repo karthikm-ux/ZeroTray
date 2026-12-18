@@ -1,38 +1,50 @@
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import uuid
 
 from zerotray.model import (
+    APPLICATIONS,
     DOWNLOAD_GET_TTL,
+    EMAIL_RE,
     EXTEND_SECONDS,
     IDEM_KEY_RE,
     IDEMPOTENCY,
     IDEMPOTENCY_TTL,
+    INVITE_RESEND_AFTER,
     MAX_CIPHERTEXT,
     MAX_PAGES,
     MAX_PENDING,
     NON_TERMINAL,
     PAIRING_TAG_RE,
+    PHONE_RE,
     PRINT_SECONDS,
     PRINT_SESSIONS,
     PROTOCOL,
     QR_GRACE,
     QR_TTL,
+    QUOTA_TTL,
     RETENTION,
+    SIGNUPS_PER_DAY,
+    SIGNUPS_PER_IP_PER_DAY,
+    STALE_TIMER_SLACK,
     UPLOAD_POST_TTL,
     VENDOR_HELD,
     VENDOR_SESSIONS,
     VENDORS,
     WAIT_TTL,
+    Accounts,
     ApiError,
     Blobs,
     ConditionFailed,
     Db,
+    Notifier,
     Scheduler,
     as_choice,
     as_int,
+    as_line,
     as_uuid,
     b64url_bytes,
     index_attrs,
@@ -75,15 +87,142 @@ def op_update(
 
 
 class ZeroTray:
-    def __init__(self, db: Db, blobs: Blobs, scheduler: Scheduler):
+    def __init__(self, db: Db, blobs: Blobs, scheduler: Scheduler, notifier: Notifier, accounts: Accounts | None = None):
         self.db = db
         self.blobs = blobs
         self.scheduler = scheduler
+        self.notifier = notifier
+        self.accounts = accounts
+
+    def apply(self, body: dict, source_ip: str | None = None) -> dict:
+        """Self-service shop signup. The login is only usable by whoever reads the emailed temporary password.
+
+        The reply is the same for new, repeated and already-registered emails, so it reveals nothing about
+        which addresses have accounts."""
+        email = as_line(body, "email", 6, 254).lower()
+        phone = as_line(body, "phone", 7, 20)
+        require(bool(EMAIL_RE.match(email)), 400, "invalid_email")
+        require(bool(PHONE_RE.match(phone)), 400, "invalid_phone")
+        application = {
+            "application_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"mailto:{email}")),
+            "shop_name": as_line(body, "shop_name", 2, 80),
+            "owner_name": as_line(body, "owner_name", 2, 80),
+            "email": email,
+            "phone": phone,
+            "address": as_line(body, "address", 2, 200),
+            "status": "PENDING",
+            "created_at": iso(now()),
+        }
+        require(self.accounts is not None, 503, "signup_unavailable")
+        received = {"application_id": application["application_id"], "status": "RECEIVED"}
+        existing = self.db.get(APPLICATIONS, {"application_id": application["application_id"]})
+        if existing is None:
+            self._take_signup_slot(source_ip)
+            try:
+                self.db.transact([{"op": "put_new", "table": APPLICATIONS, "item": application}])
+            except ConditionFailed:
+                return received
+            existing = application
+        if existing["status"] == "PENDING":
+            self._activate(existing)
+        elif existing["status"] == "ACTIVE" and existing["invited_at"] + INVITE_RESEND_AFTER <= now():
+            self._resend_invite(existing, source_ip)
+        return received
+
+    def _take_signup_slot(self, source_ip: str | None) -> None:
+        """Count one invite email against today's caps, which also keep Cognito's 50 emails a day in reserve."""
+        day = iso(now())[:10]
+        limits = [(f"quota#{day}", SIGNUPS_PER_DAY)]
+        if source_ip:
+            limits.append((f"quota#{day}#ip#{hashlib.sha256(source_ip.encode()).hexdigest()[:16]}", SIGNUPS_PER_IP_PER_DAY))
+        for _ in range(5):
+            ops = []
+            for key, limit in limits:
+                row = self.db.get(APPLICATIONS, {"application_id": key})
+                count = row["count"] if row else 0
+                require(count < limit, 429, "signup_limit")
+                if row is None:
+                    ops.append(
+                        {
+                            "op": "put_new",
+                            "table": APPLICATIONS,
+                            "item": {"application_id": key, "count": 1, "ttl": now() + QUOTA_TTL},
+                        }
+                    )
+                else:
+                    ops.append(op_update(key, {"count": (count,)}, {"count": count + 1}, table=APPLICATIONS))
+            try:
+                self.db.transact(ops)
+                return
+            except ConditionFailed:
+                continue
+        raise ApiError(429, {"error": "signup_limit"})
+
+    def _activate(self, application: dict) -> None:
+        """Create the login (Cognito emails the temporary password), then the shop record. Safe to re-run if interrupted."""
+        assert self.accounts is not None
+        sub = self.accounts.invite(application["email"], application["shop_name"])
+        slug = re.sub(r"[^a-z0-9]+", "-", application["shop_name"].lower()).strip("-")[:22] or "shop"
+        vendor = {
+            "sub": sub,
+            "vendor_account_id": f"{slug}-{application['application_id'][:8]}",
+            "shop_name": application["shop_name"],
+            "created_at": iso(now()),
+        }
+        try:
+            self.db.transact([{"op": "put_new", "table": VENDORS, "item": vendor}])
+        except ConditionFailed:
+            vendor = self.db.get(VENDORS, {"sub": sub})
+        t = now()
+        try:
+            self.db.transact(
+                [
+                    op_update(
+                        application["application_id"],
+                        {"status": ("PENDING",)},
+                        {
+                            "status": "ACTIVE",
+                            "vendor_account_id": vendor["vendor_account_id"],
+                            "activated_at": iso(t),
+                            "invited_at": t,
+                        },
+                        table=APPLICATIONS,
+                    )
+                ]
+            )
+        except ConditionFailed:
+            return
+        vid = vendor["vendor_account_id"]
+        self.notifier.notify(
+            "ZeroTray: new shop signed up",
+            f"{application['shop_name']} ({application['address']}) signed up and can now sign in.\n"
+            f"Shop ID: {vid}\nTo block it: uv run --extra aws python src/onboard_vendor_aws.py disable {vid}",
+        )
+
+    def _resend_invite(self, application: dict, source_ip: str | None) -> None:
+        """A shop that lost or let its temporary password expire gets a new one, at most once a day."""
+        assert self.accounts is not None
+        self._take_signup_slot(source_ip)
+        try:
+            self.db.transact(
+                [
+                    op_update(
+                        application["application_id"],
+                        {"invited_at": (application["invited_at"],)},
+                        {"invited_at": now()},
+                        table=APPLICATIONS,
+                    )
+                ]
+            )
+        except ConditionFailed:
+            return
+        self.accounts.resend_invite(application["email"])
 
     def _vendor(self, sub: str | None) -> dict:
         require(bool(sub), 401, "unauthenticated")
         vendor = self.db.get(VENDORS, {"sub": sub})
         require(vendor is not None, 403, "vendor_not_onboarded")
+        require(not vendor.get("disabled"), 403, "vendor_disabled")
         return vendor
 
     def _session(self, session_id: str) -> dict:
@@ -103,17 +242,14 @@ class ZeroTray:
         require(ok, 401, "invalid_customer_token")
         return s
 
-    def _transition(
-        self, s: dict, from_states: tuple, to: str, extra: dict | None = None, remove: list[str] | None = None
-    ) -> dict:
+    def _transition(self, s: dict, from_states: tuple, to: str, extra: dict | None = None, expect_gt: dict | None = None) -> dict:
         merged = {**s, **(extra or {})}
         attrs, drop = index_attrs(merged, to)
         try:
-            self.db.transact(
-                [op_update(s["session_id"], {"status": from_states}, {**(extra or {}), **attrs}, drop + (remove or []))]
-            )
+            self.db.transact([op_update(s["session_id"], {"status": from_states}, {**(extra or {}), **attrs}, drop, expect_gt)])
         except ConditionFailed:
             current = self._session(s["session_id"])
+            require(current["status"] not in from_states, 410, "expired")
             raise ApiError(409, {"error": "bad_state", "status": current["status"]}) from None
         return {**merged, **attrs}
 
@@ -332,6 +468,7 @@ class ZeroTray:
             if cached is not None:
                 return cached
             raise ApiError(409, {"error": "bad_state", "status": self._session(s["session_id"])["status"]}) from None
+        self.scheduler.schedule(s["schedule_name"], s["expires_at"], s["session_id"])
         return response
 
     def _replay(self, idem_pk: str, request_hash: str) -> dict | None:
@@ -350,13 +487,14 @@ class ZeroTray:
 
     def claim(self, sub: str | None, session_id: str) -> dict:
         _, s = self._owned(sub, session_id)
-        t = now()
         require(s["status"] == "HANDED_OFF", 409, "bad_state", status=s["status"])
-        require(s["expires_at"] > t, 410, "expired")
         stored = self.blobs.head_sha256(s["s3_key"])
         require(stored is not None and hmac.compare_digest(stored, s["ciphertext_sha256"]), 409, "checksum_mismatch")
+        t = now()
         deadline = t + PRINT_SECONDS
-        s = self._transition(s, ("HANDED_OFF",), "CLAIMED", {"expires_at": deadline, "claimed_at": iso(t)})
+        claimed = {"expires_at": deadline, "claimed_at": iso(t)}
+        s = self._transition(s, ("HANDED_OFF",), "CLAIMED", claimed, expect_gt={"expires_at": t})
+        self.scheduler.cancel(s["schedule_name"])
         self.scheduler.schedule(s["schedule_name"], deadline, s["session_id"])
         return {
             "download_url": self.blobs.presign_get(s["s3_key"], DOWNLOAD_GET_TTL),
@@ -433,6 +571,9 @@ class ZeroTray:
         s = self.db.get(PRINT_SESSIONS, {"session_id": session_id})
         if s is None or s["status"] not in NON_TERMINAL:
             return {"status": s["status"] if s else "GONE"}
+        if s["expires_at"] > now() + STALE_TIMER_SLACK:
+            # A timer from before a claim or extend moved the deadline: the new timer handles it.
+            return {"status": s["status"]}
         return self._terminate(s, "SHREDDED" if s["status"] in VENDOR_HELD else "EXPIRED")
 
     def reconcile(self) -> int:

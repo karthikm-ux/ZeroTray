@@ -94,3 +94,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .code-form { display: grid; gap: 0.8rem; }
 .code-form input { font-size: 1.6rem; text-align: center; text-transform: uppercase; letter-spacing: 0.1em; }
 .packed-row { display: flex; justify-content: space-between; align-items: center; }
+.scanner { display: grid; gap: 0.8rem; }
+.scanner video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #000; }
+.form-head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.form-head h2 { margin: 0; }

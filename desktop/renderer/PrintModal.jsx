@@ -15,7 +15,8 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
     try {
       const found = await window.zerotray.printers();
       setPrinters(found);
-      setPrinter((found.find((p) => p.name === lastPrinter) ?? found[0])?.name ?? '');
+      const usable = found.filter((p) => !p.keepsCopies);
+      setPrinter((usable.find((p) => p.name === lastPrinter) ?? usable[0])?.name ?? '');
     } catch (e) {
       setPrinters([]);
       setError(`Could not check the printers: ${e.message}`);
@@ -49,15 +50,22 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
           Printer
           <select required value={printer} onChange={(e) => setPrinter(e.target.value)} disabled={!printers?.length}>
             {printers === null && <option value="">Looking for printers…</option>}
+            {printers?.length > 0 && !printer && <option value="">No usable printer</option>}
             {printers?.length === 0 && <option value="">No printer found</option>}
             {printers?.map((p) => (
-              <option key={p.name} value={p.name}>
+              <option key={p.name} value={p.name} disabled={p.keepsCopies}>
                 {p.displayName}
+                {p.keepsCopies && ' (keeps copies)'}
               </option>
             ))}
           </select>
         </label>
         <p className="hint">PDF, OneNote, XPS and fax printers are hidden.</p>
+        {printers?.some((p) => p.keepsCopies) && (
+          <p className="error">
+            A printer marked “keeps copies” saves every document. To use it, open its Printer properties in Windows, choose Advanced, turn off “Keep printed documents”, then click Refresh.
+          </p>
+        )}
         <div className="grid">
           <label>
             Colour

@@ -4,7 +4,7 @@ import { exportRawPublicKey, generateEphemeralECDH, keyFingerprint } from '../..
 import { setRelay } from '../../frontend/src/lib/api.js';
 import { b64url } from '../../frontend/src/lib/b64.js';
 import { qrUrl } from '../../frontend/src/lib/qr.js';
-import { authToken, login } from './lib/auth.js';
+import { authToken, login, NewPasswordNeeded } from './lib/auth.js';
 import { QrKeys } from './lib/qrKeys.js';
 import { vendorApi } from './lib/vendorApi.js';
 import VendorSession from './VendorSession.jsx';
@@ -22,6 +22,8 @@ const SPOOL_RESULTS = {
 function Login({ settings, onSettings, onDone }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [mustChange, setMustChange] = useState(false);
   const [relay, setRelayText] = useState(settings.relay);
   const [web, setWeb] = useState(settings.web);
   const [error, setError] = useState('');
@@ -35,33 +37,45 @@ function Login({ settings, onSettings, onDone }) {
           const saved = await window.zerotray.saveSettings({ relay, web });
           onSettings(saved);
           setRelay(saved.relay);
-          await login(username.trim(), password);
+          await login(username.trim(), password, mustChange ? newPassword : undefined);
           onDone();
         } catch (err) {
+          if (err instanceof NewPasswordNeeded) setMustChange(true);
           setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
         }
       }}
     >
-      <h2>ZeroTray print terminal</h2>
+      <h2>
+        ZeroTray print terminal <span className="app-version">v{settings.version}</span>
+      </h2>
       <label>
-        Username
+        Username or email
         <input required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
       </label>
       <label>
         Password
         <input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
-      <details>
-        <summary>Connection</summary>
+      {mustChange && (
         <label>
-          Relay address
-          <input required value={relay} onChange={(e) => setRelayText(e.target.value)} />
+          New password
+          <input required type="password" autoComplete="new-password" minLength={12} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+          <span className="hint">At least 12 characters, with a capital letter, a small letter, a number and a symbol.</span>
         </label>
-        <label>
-          Customer website
-          <input required value={web} onChange={(e) => setWeb(e.target.value)} />
-        </label>
-      </details>
+      )}
+      {settings.connectionEditable && (
+        <details>
+          <summary>Connection</summary>
+          <label>
+            Relay address
+            <input required value={relay} onChange={(e) => setRelayText(e.target.value)} />
+          </label>
+          <label>
+            Customer website
+            <input required value={web} onChange={(e) => setWeb(e.target.value)} />
+          </label>
+        </details>
+      )}
       <button className="primary" type="submit">
         Sign in
       </button>
@@ -131,6 +145,10 @@ export default function VendorPortal({ initialSettings }) {
   }, []);
 
   useEffect(() => {
+    window.zerotray.setSignedIn(signedIn);
+  }, [signedIn]);
+
+  useEffect(() => {
     if (!signedIn || started.current) return;
     started.current = true;
     rotate(true);
@@ -197,6 +215,7 @@ export default function VendorPortal({ initialSettings }) {
   if (!signedIn) {
     return (
       <main className="vendor">
+        {update && <p className="update-note">Installing ZeroTray {update}. The app will reopen in a moment.</p>}
         <Login
           settings={settings}
           onSettings={setSettings}
@@ -213,12 +232,14 @@ export default function VendorPortal({ initialSettings }) {
     <main className="vendor" onContextMenu={(e) => e.preventDefault()}>
       <header className="vendor-bar">
         <strong>ZeroTray · {qr?.shop_name ?? '…'}</strong>
+        <span className="app-version">v{settings.version}</span>
         <span className={qr ? 'online' : 'offline'}>{qr ? 'ONLINE — READY FOR JOBS' : 'CONNECTING'}</span>
         {update && !claim && (
           <button className="update" onClick={() => window.zerotray.installUpdate()}>
             Restart to update to {update}
           </button>
         )}
+        {update && !claim && <span className="hint">Installs by itself when you sign out or close ZeroTray.</span>}
         {!claim && (
           <button
             className="link"

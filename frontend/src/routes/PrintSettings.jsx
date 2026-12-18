@@ -50,7 +50,7 @@ export default function PrintSettings({ settings, onChange }) {
           Shop screen shows
           <select value={settings.privacy_mode} onChange={set('privacy_mode')}>
             <option value="full_blind">Nothing readable (Full Blind)</option>
-            <option value="safe_preview">Page with boxes blurred (Safe Preview)</option>
+            <option value="safe_preview">Page with boxes blacked out (Safe Preview)</option>
           </select>
         </label>
         <label className="check">

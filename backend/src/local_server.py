@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 from zerotray.devauth import DevAuth
 from zerotray.local import DiskBlobs, local_zerotray, start_reconciler
 from zerotray.model import MAX_CIPHERTEXT
-from zerotray.router import dispatch
+from zerotray.router import dispatch, needs_sign_in
 from zerotray.service import ZeroTray
 
 MAX_BODY = MAX_CIPHERTEXT + 64 * 1024
@@ -80,16 +80,20 @@ def make_handler(zerotray: ZeroTray, blobs: DiskBlobs, auth: DevAuth, origin: st
                     self.send(404, b"NoSuchKey", "text/plain")
                 else:
                     self.send(200, result, "application/octet-stream")
+            elif url.path == "/config" and method == "GET":
+                self.json(200, {"cognito": None})
             elif url.path == "/_dev/login" and method == "POST":
                 creds = json.loads(body or b"{}")
                 token = auth.login(str(creds.get("username", "")), str(creds.get("password", "")))
                 self.json(200, {"id_token": token}) if token else self.json(401, {"error": "invalid_credentials"})
             else:
-                sub = auth.verify(self.headers.get("Authorization")) if url.path.startswith("/vendor/") else None
-                if url.path.startswith("/vendor/") and sub is None:
+                sub = auth.verify(self.headers.get("Authorization")) if needs_sign_in(url.path) else None
+                if needs_sign_in(url.path) and sub is None:
                     self.json(401, {"message": "Unauthorized"})
                     return
-                status, payload = dispatch(zerotray, method, url.path, dict(self.headers), body, query, sub)
+                status, payload = dispatch(
+                    zerotray, method, url.path, dict(self.headers), body, query, sub, self.client_address[0]
+                )
                 self.json(status, payload)
 
         def log_message(self, fmt: str, *args: object) -> None:
@@ -121,6 +125,7 @@ def main() -> None:
     args.data.mkdir(parents=True, exist_ok=True)
     zerotray, db, blobs = local_zerotray(args.data)
     auth = DevAuth(db, args.data)
+    zerotray.accounts = auth
     if args.cmd == "create-vendor":
         password = auth.create_vendor(args.vendor_account_id, args.shop_name, args.username)
         print(

@@ -294,15 +294,14 @@ stateDiagram-v2
 
 ```text
 ZeroTray/
-├── landing/            # Product landing page (static)
-├── frontend/           # Customer web app (React + Vite)
+├── frontend/           # Landing page, customer web app and shop signup (React + Vite)
 │   └── src/            # crypto/ (ZFPV-1), detect/ (PII), lib/, pdf/, routes/
 ├── desktop/            # Shop app (Electron)
 │   ├── main/           # Window lockdown, printer checks, spooler cleanup, updates
-│   ├── renderer/       # QR, queue, blurred view, print window
+│   ├── renderer/       # QR, queue, black job card, print window
 │   └── e2e/            # Full test: real Electron, Chrome and relay
-├── backend/            # Relay (Python), plus the AWS adapters kept for later
-├── infra/              # AWS SAM template (future scope)
+├── backend/            # Relay (Python): runs locally or on AWS Lambda
+├── infra/              # AWS SAM template and deploy script
 └── .github/workflows/  # Windows installer release
 ```
 
@@ -333,13 +332,12 @@ ZeroTray/
 
 ## 9. Local Development & Environment Setup
 
-ZeroTray has three separate parts plus a small relay. No AWS account is needed.
+ZeroTray has a web app, a shop app and a small relay. Running it locally needs no AWS account.
 
 | Part | Folder | For |
 | :--- | :--- | :--- |
-| Landing page | `landing/` | Explains ZeroTray, links to the web app and the Windows installer |
-| Customer web app | `frontend/` | Prepare, encrypt and send documents, or pack them early |
-| Shop app | `desktop/` | Electron app: QR, queue, blurred view, silent printing, cleanup |
+| Web app | `frontend/` | Landing page (`/`), printing (`/send`, `/s`, `/early`) and shop signup (`/vendor/register`) |
+| Shop app | `desktop/` | Electron app: QR, queue, black job card, silent printing, cleanup |
 | Relay | `backend/` | Passes encrypted jobs to the shop app. It never has a key |
 
 ### Prerequisites
@@ -349,8 +347,8 @@ ZeroTray has three separate parts plus a small relay. No AWS account is needed.
 
 ### 1. Clone & Install
 ```bash
-git clone https://github.com/karthikm-ux/Kaagaz.git
-cd Kaagaz
+git clone https://github.com/karthikm-ux/ZeroTray.git
+cd ZeroTray
 (cd frontend && npm install)
 (cd desktop && npm install)
 ```
@@ -377,14 +375,10 @@ cd frontend && npm run dev
 # Terminal 3: shop app
 cd desktop && npm start
 ```
-```bash
-# Optional: landing page on http://localhost:5180
-python3 -m http.server 5180 -d landing
-```
 
 ### 4. Try It on One Laptop
 1. Sign in to the shop app with the shop login. It shows a QR and a 6-character shop code.
-2. Open `http://localhost:5173`, choose **Enter shop code**, and type the code.
+2. Open `http://localhost:5173`, choose **Print a document**, then **Scan or enter shop code**, and type the code.
 3. Check that the key check matches on both screens, choose `samples/fake-aadhaar.pdf`, and send it.
 4. In the shop app, click **Accept**, then **Print**. Only real printers are listed, so on a PC with no printer the list is empty.
 
@@ -411,7 +405,7 @@ Downloads and updates work only if the releases are **public**. The installer is
 ### Settings
 | Where | Setting | Use |
 | :--- | :--- | :--- |
-| `landing/config.js` | `app`, `installer` | Links on the landing page |
+| Build of `frontend/` | `VITE_INSTALLER_URL` | Windows installer link on the landing page (default: latest GitHub release) |
 | Build of `frontend/` | `VITE_API_BASE_URL` | Relay address (default `http://localhost:8787`) |
 | Shop app sign-in | Connection | Relay address and customer website. Must be HTTPS, except on localhost |
 
@@ -452,7 +446,7 @@ In accordance with **AWS Winter Hacks 2026** rules, we disclose all AI tools use
 2. The customer scans the QR or types the code, then checks it against the shop's screen. This uses up the QR.
 3. The customer's browser joins photos and PDFs into one PDF, packs it with the print settings (`ZFPV-1`), and encrypts it with AES-256-GCM. The key is wrapped for that shop's key only.
 4. The relay stores the encrypted file. The shop app downloads it, checks its SHA-256, and tells the relay to delete its copy before decrypting.
-5. The app shows a blurred, watermarked page. The print window locks copies and pages to what the customer chose. Printer, colour, paper and double-sided can be changed.
+5. With Full Blind (the default) the app never draws the document on screen: it shows a solid black card with only the job number, page count, paper size, colour and copies. With Safe Preview it shows the pages with every box the customer marked painted solid black, plus a faint watermark with the shop and job number. The print window locks copies and pages to what the customer chose. Printer, colour, paper and double-sided can be changed.
 6. Only the chosen pages are drawn and sent silently to the printer. The app then clears the document and shreds the session.
 
 ### Early Upload
@@ -477,5 +471,30 @@ cd desktop && npm run e2e     # real Electron + Chrome + relay (set CHROME to yo
 ```
 The end-to-end test replaces only the printer. Silent printing and spooler cleanup still need a check on a Windows PC with a real printer.
 
-### Future scope: AWS
-`infra/template.yaml`, `backend/src/zerotray/aws.py` and `lambdas.py` are kept from the earlier version but aren't used now. Shop-code lookup (`GET /codes/{code}`) isn't in the template yet, and the shop app signs in to the relay, not Cognito.
+### Deploy to AWS
+The same backend code runs on Lambda, with DynamoDB, S3 and Cognito in place of the local files. You need the AWS CLI, the SAM CLI and `aws login`. Run these from the repo root, in this order:
+
+```bash
+./infra/deploy.sh backend   # API, database, storage, shop sign-in. Lists the changes and asks first
+./infra/deploy.sh web       # builds and publishes the customer web app
+./infra/deploy.sh shop      # builds ZeroTray-Setup.exe with the live addresses, publishes it for download and updates
+```
+
+To be emailed when a file deletion fails or a shop applies, set your address the first time, then click the link in the email AWS sends. Later deploys keep it:
+```bash
+ALERT_EMAIL=you@example.com ./infra/deploy.sh backend
+```
+
+Shops sign up at `/vendor/register` with no admin step. Public sign-up stays off in Cognito, so the only way an account is made is the relay's `POST /vendor/apply`. It creates the login, and Cognito emails the temporary password and installer link to that address, so only someone who can read that inbox can sign in. The shop app then makes them choose their own password. At most 20 shops a day can sign up in total (which keeps Cognito's free 50 emails a day in reserve), at most 5 from one network, and a shop that never signed in gets a new temporary password at most once a day. You get an email for each new shop. To see signups, or block a shop at once (sign-in refused, open app cut off):
+```bash
+cd backend
+uv run --extra aws python src/onboard_vendor_aws.py list
+uv run --extra aws python src/onboard_vendor_aws.py disable <shop id>
+uv run --extra aws python src/onboard_vendor_aws.py enable <shop id>
+```
+To create a login yourself, without the signup page or an email:
+```bash
+uv run --extra aws python src/onboard_vendor_aws.py create sharma-xerox "Sharma Xerox" sharma
+```
+
+The shop app asks the relay's `GET /config` how to sign in, so one build works with both AWS and a local relay. A job nobody accepts is deleted by its own timer when its 15-minute wait ends; a sweep every 6 hours catches any timer that failed. To update installed shop apps, raise `version` in `desktop/package.json` and run `./infra/deploy.sh shop` again.

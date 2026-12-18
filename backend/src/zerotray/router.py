@@ -15,9 +15,11 @@ class Request:
     body: dict
     query: dict
     params: dict
+    source_ip: str | None = None
 
 
 Handler = Callable[[ZeroTray, Request], dict]
+APPLY_PATH = "/vendor/apply"
 SID = r"(?P<sid>[^/]+)"
 
 ROUTES: list[tuple[str, re.Pattern, Handler]] = [
@@ -29,6 +31,7 @@ ROUTES: list[tuple[str, re.Pattern, Handler]] = [
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/extend$"), lambda v, r: v.extend(r.sub, r.params["sid"])),
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/reject$"), lambda v, r: v.reject(r.sub, r.params["sid"])),
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/shred$"), lambda v, r: v.vendor_shred(r.sub, r.params["sid"])),
+    ("POST", re.compile(rf"^{APPLY_PATH}$"), lambda v, r: v.apply(r.body, r.source_ip)),
     ("GET", re.compile(r"^/codes/(?P<code>[^/]+)$"), lambda v, r: v.lookup_code(r.params["code"])),
     ("POST", re.compile(r"^/sessions$"), lambda v, r: v.create_session(r.body)),
     ("POST", re.compile(rf"^/sessions/{SID}/upload-url$"), lambda v, r: v.upload_url(r.token, r.params["sid"], r.body)),
@@ -38,8 +41,19 @@ ROUTES: list[tuple[str, re.Pattern, Handler]] = [
 ]
 
 
+def needs_sign_in(path: str) -> bool:
+    return path.startswith("/vendor/") and path != APPLY_PATH
+
+
 def dispatch(
-    zerotray: ZeroTray, method: str, path: str, headers: dict, body: bytes | str | None, query: dict, sub: str | None
+    zerotray: ZeroTray,
+    method: str,
+    path: str,
+    headers: dict,
+    body: bytes | str | None,
+    query: dict,
+    sub: str | None,
+    source_ip: str | None = None,
 ) -> tuple[int, dict]:
     for m, pattern, handler in ROUTES:
         match = pattern.match(path)
@@ -54,8 +68,10 @@ def dispatch(
     if not isinstance(parsed, dict):
         return 400, {"error": "invalid_json"}
     lower = {k.lower(): v for k, v in headers.items()}
-    request = Request(sub, lower.get("x-customer-token"), lower.get("x-idempotency-key"), parsed, query, match.groupdict())
+    request = Request(
+        sub, lower.get("x-customer-token"), lower.get("x-idempotency-key"), parsed, query, match.groupdict(), source_ip
+    )
     try:
-        return 200, handler(zerotray, request)
+        return 201 if path == APPLY_PATH else 200, handler(zerotray, request)
     except ApiError as e:
         return e.status, e.body

@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import time
 
 from zerotray.aws import zerotray_from_env
@@ -31,15 +32,19 @@ def api(event: dict, _context: object) -> dict:
     if body and event.get("isBase64Encoded"):
         body = base64.b64decode(body)
     path = event["rawPath"]
-    status, payload = dispatch(
-        zerotray(),
-        http["method"],
-        path,
-        event.get("headers") or {},
-        body,
-        event.get("queryStringParameters") or {},
-        claims.get("sub"),
-    )
+    if path == "/config":
+        status, payload = 200, {"cognito": {"region": os.environ["AWS_REGION"], "client_id": os.environ["USER_POOL_CLIENT_ID"]}}
+    else:
+        status, payload = dispatch(
+            zerotray(),
+            http["method"],
+            path,
+            event.get("headers") or {},
+            body,
+            event.get("queryStringParameters") or {},
+            claims.get("sub"),
+            http.get("sourceIp"),
+        )
     parts = path.split("/")
     log(event.get("routeKey", ""), status, started, parts[3][:8] if len(parts) > 3 else "")
     return {
