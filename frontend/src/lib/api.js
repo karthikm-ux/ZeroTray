@@ -51,7 +51,7 @@ export async function uploadBlob(upload, blob) {
   Object.entries(upload.fields).forEach(([k, v]) => form.append(k, v));
   form.append('file', new Blob([blob], { type: 'application/octet-stream' }));
   const res = await fetch(relayUrl(upload.url), { method: 'POST', body: form, cache: 'no-store', credentials: 'omit' });
-  if (!res.ok) throw new Error(`Upload rejected by storage (HTTP ${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, { error: 'upload_rejected' });
 }
 
 export async function downloadBlob(url) {

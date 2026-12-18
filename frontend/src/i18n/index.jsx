@@ -61,6 +61,8 @@ export function LanguageProvider({ children }) {
 }
 
 // Re-renders the component when the language changes.
+export const useLanguage = () => useContext(LanguageContext);
+
 export function useT() {
   const { lang } = useContext(LanguageContext);
   return useCallback((key, vars) => tr(key, vars), [lang]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,7 +81,7 @@ export function T({ k, ...vars }) {
 export function LanguagePicker() {
   const { lang, setLang } = useContext(LanguageContext);
   return (
-    <div className="lang-bar">
+    <nav className="lang-bar" aria-label={tr('lang.label')}>
       <select aria-label={tr('lang.label')} value={lang} onChange={(e) => setLang(e.target.value)}>
         {LANGUAGES.map(({ code, name }) => (
           <option key={code} value={code} lang={code}>
@@ -87,6 +89,6 @@ export function LanguagePicker() {
           </option>
         ))}
       </select>
-    </div>
+    </nav>
   );
 }

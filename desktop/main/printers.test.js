@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { physicalPrinters } from './printers.js';
+import { physicalPrinters, printerProblem } from './printers.js';
 
 const names = (list) => list.map((p) => p.name);
 const windows = (details) =>
@@ -41,5 +41,21 @@ describe('physicalPrinters', () => {
     const found = [{ name: 'Mystery', displayName: 'Mystery' }];
     expect(await physicalPrinters(found, 'win32', async () => [])).toEqual([]);
     await expect(physicalPrinters(found, 'win32', async () => Promise.reject(new Error('blocked')))).rejects.toThrow('blocked');
+  });
+
+  it('reports what Windows says is wrong with each printer', async () => {
+    const details = ['Normal', 'Paused', 'Offline, PaperOut', 'TonerLow', undefined].map((Status, i) => ({ Name: `HP ${i}`, DriverName: 'HP PCL 6', PortName: 'USB001', Status }));
+    const found = details.map((d) => ({ name: d.Name, displayName: d.Name }));
+    expect((await physicalPrinters(found, 'win32', async () => details)).map((p) => p.problem)).toEqual([null, 'is paused', 'is offline', null, null]);
+  });
+});
+
+describe('printerProblem', () => {
+  it('names the problem that stops printing, and ignores harmless states', () => {
+    expect(printerProblem('PaperJam')).toBe('has a paper jam');
+    expect(printerProblem('Error, DoorOpen')).toBe('has a door open');
+    expect(printerProblem('Printing')).toBeNull();
+    expect(printerProblem('PowerSave')).toBeNull();
+    expect(printerProblem('')).toBeNull();
   });
 });

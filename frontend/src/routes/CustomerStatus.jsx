@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
 import { customerApi } from '../lib/api.js';
-import { forgetSession, loadSession } from '../lib/send.js';
+import { explain, forgetSession, loadSession } from '../lib/send.js';
+import ShredTrack, { onTrack } from './ShredTrack.jsx';
 
 const STATES = ['CREATED', 'HANDED_OFF', 'CLAIMED', 'FETCHED', 'SHREDDED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const RETRYABLE = ['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
@@ -34,7 +35,7 @@ export default function CustomerStatus() {
         setError('');
         if (TERMINAL.includes(s.status)) return;
       } catch (e) {
-        setError(e.message);
+        setError(explain(e));
         delay.current = Math.min(delay.current * 2, 15_000);
       }
       if (!stopped) timer = setTimeout(tick, delay.current);
@@ -53,7 +54,7 @@ export default function CustomerStatus() {
     try {
       setStatus(await customerApi.shred(sid, local.token).then((r) => ({ ...status, ...r })));
     } catch (e) {
-      setError(t('status.shredFailed', { reason: e.message }));
+      setError(t('status.shredFailed', { reason: explain(e) }));
     }
   }
 
@@ -70,6 +71,7 @@ export default function CustomerStatus() {
   if (!local) {
     return (
       <main className="customer">
+        <h1 className="sr-only">ZeroTray</h1>
         <section className="card">{t('status.notHere')}</section>
       </main>
     );
@@ -78,9 +80,11 @@ export default function CustomerStatus() {
   const left = status?.expires_at ? Math.max(0, Math.round(status.expires_at - now)) : null;
   return (
     <main className="customer status">
+      <h1 className="sr-only">ZeroTray</h1>
       <section className="card center">
         <p className="hint">{t('status.pairing', { shop: local.shop_name, tag: local.pairing_tag })}</p>
         {!TERMINAL.includes(st) && <div className="counter-tag">#{local.counter_tag}</div>}
+        {onTrack(st) && <ShredTrack state={st} />}
         <p className={`state state-${st}`}>{STATES.includes(st) ? t(`status.${st}`) : t('status.checking')}</p>
         {left !== null && !TERMINAL.includes(st) && (
           <p className="hint">

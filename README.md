@@ -396,16 +396,16 @@ Restart the web app after creating `.env.local`. On the shop app's sign-in scree
 
 ### 6. Release the Shop App
 ```bash
-cd desktop && npm run dist:win     # builds release/ZeroTray-Setup.exe
+cd desktop && npm run dist:win     # local test build only, in release/; nothing is published
 ```
-To publish an update, raise `version` in `desktop/package.json` and push a matching tag such as `v0.2.1`. GitHub Actions builds the installer and publishes it with `latest.yml`. Installed apps check for it at startup and every 4 hours, then install it when the shopkeeper clicks **Restart to update** or closes the app.
+Releases go **only** through `./infra/deploy.sh shop` (see [Deploy to AWS](#deploy-to-aws)). Raise the version first with `npm version <next> --no-git-tag-version` in `desktop/`. The script also publishes the map files of the last 10 versions, so installed apps download only the changed parts (about 1 MB instead of 117 MB). Don't publish the app any other way, or every shop downloads the full installer again.
 
-Downloads and updates work only if the releases are **public**. The installer isn't code-signed, so Windows SmartScreen shows a warning.
+Installed apps check for an update every 5 minutes and when someone clicks back into the window. They install it only when nobody is signed in and no job is open or waiting. The installer isn't code-signed, so Windows SmartScreen shows a warning.
 
 ### Settings
 | Where | Setting | Use |
 | :--- | :--- | :--- |
-| Build of `frontend/` | `VITE_INSTALLER_URL` | Windows installer link on the landing page (default: latest GitHub release) |
+| Build of `frontend/` | `VITE_INSTALLER_URL` | Windows installer link on the landing page (`deploy.sh web` sets it) |
 | Build of `frontend/` | `VITE_API_BASE_URL` | Relay address (default `http://localhost:8787`) |
 | Shop app sign-in | Connection | Relay address and customer website. Must be HTTPS, except on localhost |
 

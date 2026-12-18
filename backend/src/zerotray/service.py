@@ -296,7 +296,8 @@ class ZeroTray:
             "ttl": qr["ttl"],
         }
         self.db.put(VENDOR_SESSIONS, shop_code)
-        self.db.put(VENDORS, {**vendor, "active_shop_session_id": qr["shop_session_id"]})
+        # Changes only this one field. Writing back the whole shop record read above could undo a block made in between.
+        self.db.transact([op_update(vendor["sub"], {}, {"active_shop_session_id": qr["shop_session_id"]}, table=VENDORS)])
         return {
             "protocol_version": PROTOCOL,
             "shop_session_id": qr["shop_session_id"],

@@ -3,6 +3,7 @@ import { packEnvelope } from '../crypto/envelope.js';
 import { zero } from '../crypto/zfpv.js';
 import { detectRegions } from '../detect/textLayer.js';
 import { useT } from '../i18n/index.jsx';
+import { explain } from '../lib/send.js';
 import { filesToPdf } from '../lib/toPdf.js';
 import { openPdf, parsePageRange } from '../pdf/render.js';
 import PrintSettings, { DEFAULT_SETTINGS } from './PrintSettings.jsx';
@@ -79,7 +80,7 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
     try {
       await onEnvelope(packEnvelope(meta, pdf.bytes), meta);
     } catch (err) {
-      setError(err.message);
+      setError(explain(err));
     }
   }
 

@@ -116,12 +116,19 @@ Resources:
               StringEquals: { s3:authType: REST-QUERY-STRING }
               NumericGreaterThan: { s3:signatureAge: 90000 }
 
+  # The two tables that hold lasting data (shops and their signups) are protected from deletion and can be restored to
+  # any second of the last 35 days. The session tables hold only short-lived jobs and are deliberately not backed up:
+  # a backup would keep job records that ZeroTray promises to delete.
   VendorsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: sub, AttributeType: S }]
       KeySchema: [{ AttributeName: sub, KeyType: HASH }]
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
 
   VendorSessionsTable:
     Type: AWS::DynamoDB::Table
@@ -165,16 +172,24 @@ Resources:
 
   ApplicationsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: application_id, AttributeType: S }]
       KeySchema: [{ AttributeName: application_id, KeyType: HASH }]
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
 
   VendorUserPool:
     Type: AWS::Cognito::UserPool
+    # Every shop's login lives here; it can't be recreated, so it is never deleted by accident.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       UserPoolName: !Sub ${AWS::StackName}-vendors
+      DeletionProtection: ACTIVE
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
         InviteMessageTemplate:
@@ -207,11 +222,19 @@ Resources:
       UserPoolId: !Ref VendorUserPool
       GenerateSecret: false
       WriteAttributes: [name]
-      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      # Sign-ins last 1 hour; the shop app renews them in the background with the refresh token, which it keeps in
+      # memory only. Each renewal also replaces the refresh token (rotation), and signing out revokes it. So blocking
+      # a shop, a global sign-out or a stolen token stops working within the hour.
+      # Rotation replaces the REFRESH_TOKEN_AUTH flow: the app renews with GetTokensFromRefreshToken instead.
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH]
       PreventUserExistenceErrors: ENABLED
-      IdTokenValidity: 12
-      AccessTokenValidity: 12
-      TokenValidityUnits: { IdToken: hours, AccessToken: hours }
+      EnableTokenRevocation: true
+      RefreshTokenRotation: { Feature: ENABLED, RetryGracePeriodSeconds: 30 }
+      IdTokenValidity: 1
+      AccessTokenValidity: 1
+      # How long an app left open stays signed in without the password being typed again.
+      RefreshTokenValidity: 7
+      TokenValidityUnits: { IdToken: hours, AccessToken: hours, RefreshToken: days }
 
   ShredScheduleGroup:
     Type: AWS::Scheduler::ScheduleGroup
@@ -434,6 +457,53 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
+
+  # Customers or shops are getting server errors: a bug, an AWS problem or a limit being hit.
+  ApiServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-api-server-errors
+      AlarmDescription: !Sub >-
+        The ZeroTray API answered with server errors (5xx) at least 5 times in 5 minutes. Search the log group
+        /${AWS::StackName} for "server_error" to see which request failed and why.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions: [{ Name: ApiId, Value: !Ref HttpApi }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  ApiFunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-api-function-errors
+      AlarmDescription: !Sub >-
+        A ZeroTray API function failed or timed out at least 3 times in 5 minutes. Search the log group
+        /${AWS::StackName} for "server_error" or "Task timed out".
+      Metrics:
+        - Id: total
+          Expression: customer + vendor + apply
+          Label: API function errors
+        - Id: customer
+          ReturnData: false
+          MetricStat: { Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref CustomerFunction }] }, Period: 300, Stat: Sum }
+        - Id: vendor
+          ReturnData: false
+          MetricStat: { Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref VendorFunction }] }, Period: 300, Stat: Sum }
+        - Id: apply
+          ReturnData: false
+          MetricStat: { Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref ApplyFunction }] }, Period: 300, Stat: Sum }
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
 
   HttpApi:
     Type: AWS::Serverless::HttpApi

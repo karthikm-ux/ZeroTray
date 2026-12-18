@@ -5,7 +5,7 @@ import { pageCount, T, useT } from '../i18n/index.jsx';
 import { deletePacked, listPacked, openPacked } from '../lib/packed.js';
 import { parseQrFragment } from '../lib/qr.js';
 import { explain, sendEnvelope } from '../lib/send.js';
-import DocumentForm from './DocumentForm.jsx';
+import DocumentForm, { preloadDocumentForm } from './LazyDocumentForm.jsx';
 import QrScanner from './QrScanner.jsx';
 import ShopCodeForm from './ShopCodeForm.jsx';
 import ShopConnect from './ShopConnect.jsx';
@@ -23,6 +23,7 @@ export default function CustomerScan({ pickup = null }) {
 
   useEffect(() => {
     if (pickup) return;
+    preloadDocumentForm();
     history.replaceState(null, '', '/s');
     listPacked().then(setPacked, () => setPacked([]));
   }, [pickup]);
@@ -48,7 +49,7 @@ export default function CustomerScan({ pickup = null }) {
       await deletePacked(job.id);
       finish();
     } catch (e) {
-      setError(e.message);
+      setError(explain(e));
     }
   }
 

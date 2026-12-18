@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STACK=zerotray
+# STACK=zerotray-test ./infra/deploy.sh backend|web makes or updates a separate test copy: its own database, storage,
+# logins and website, sharing nothing with the live service. Every resource name comes from the stack name.
+STACK=${STACK:-zerotray}
+LIVE_STACK=zerotray
+[[ $STACK =~ ^[a-z][a-z0-9-]{2,30}$ ]] || { echo "STACK must be lowercase letters, numbers and dashes" >&2; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export SAM_CLI_TELEMETRY=0
 export AWS_REGION=ap-southeast-2 AWS_DEFAULT_REGION=ap-southeast-2
+
+# On Windows the SAM CLI is sam.cmd, which Git Bash can't run by the bare name `sam`.
+SAM_WINDOWS="/c/Program Files/Amazon/AWSSAMCLI/bin/sam.cmd"
+if ! command -v sam > /dev/null && [[ -f $SAM_WINDOWS ]]; then
+  sam() { "$SAM_WINDOWS" "$@"; }
+fi
 
 # aws --output text, minus the \r the Windows AWS CLI puts before each newline
 awstext() {
@@ -68,6 +78,11 @@ releases_url() {
 
 web() {
   local api blobs url releases
+  # The privacy policy and terms name who runs ZeroTray. Never publish them with the placeholders still in.
+  if grep -q "'\[" "$ROOT/frontend/src/legal/operator.js"; then
+    echo "Fill in the operator's name, privacy contact email and city in frontend/src/legal/operator.js first." >&2
+    return 1
+  fi
   api=$(output ApiUrl) blobs=$(output BlobOrigin) url=$(output WebUrl) releases=$(releases_url)
   (cd "$ROOT/frontend" && VITE_API_BASE_URL=$api VITE_BLOB_ORIGIN=$blobs VITE_INSTALLER_URL=$releases/ZeroTray-Setup.exe npx vite build --outDir "$WORK/web")
   publish app "$WORK/web"
@@ -89,6 +104,13 @@ feed_version() {
 }
 
 shop() {
+  if [[ $STACK != "$LIVE_STACK" ]]; then
+    echo "Shop app releases are only for the live service: a test build would install over the real ZeroTray app." >&2
+    echo "To try the app against $STACK, run it from source (cd desktop && npm start) and set its Connection to:" >&2
+    echo "  Relay address:    $(output ApiUrl)" >&2
+    echo "  Customer website: $(output WebUrl)" >&2
+    return 1
+  fi
   local api web downloads releases bucket cdn version installer name live history=$ROOT/desktop/release-history
   api=$(output ApiUrl) web=$(output WebUrl) downloads=$(output DownloadsUrl)
   releases=$(releases_url) bucket=$(output ReleasesBucket) cdn=$(output ReleasesDistributionId)
@@ -154,6 +176,7 @@ shop() {
   fi
 }
 
+[[ $STACK == "$LIVE_STACK" ]] || echo "Using the test stack $STACK, not the live service." >&2
 case ${1:-} in
   backend | web | shop) "$1" ;;
   *) echo "usage: $0 backend|web|shop" >&2; exit 2 ;;

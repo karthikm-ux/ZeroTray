@@ -1,13 +1,29 @@
 import { customerWrap, encryptDocument, sha256Base64, zero } from '../crypto/zfpv.js';
 import { tr } from '../i18n/index.jsx';
-import { customerApi, uploadBlob, withRetry } from './api.js';
+import { ApiError, customerApi, uploadBlob, withRetry } from './api.js';
 import { b64url } from './b64.js';
 
-const KNOWN = ['qr_expired', 'unknown_qr', 'unknown_code', 'queue_full'];
+const KNOWN = ['qr_expired', 'unknown_qr', 'unknown_code', 'queue_full', 'file_too_large'];
+const SAME_AS = {
+  expired: 'err.expired',
+  bad_state: 'err.expired',
+  invalid_customer_token: 'err.sessionGone',
+  not_found: 'err.sessionGone',
+  checksum_mismatch: 'err.upload',
+  blob_missing: 'err.upload',
+  upload_rejected: 'err.upload',
+};
 
+// Turns any failure into a sentence in the customer's language. Errors made on the phone (file checks, key checks)
+// are already translated and pass through unchanged; server codes never reach the screen raw.
 export function explain(e) {
   if (e instanceof TypeError) return tr('err.network');
-  return KNOWN.includes(e.message) ? tr(`err.${e.message}`) : e.message;
+  if (!(e instanceof ApiError)) return e.message;
+  if (KNOWN.includes(e.message)) return tr(`err.${e.message}`);
+  if (SAME_AS[e.message]) return tr(SAME_AS[e.message]);
+  if (e.status === 429) return tr('err.busy');
+  if (e.status >= 500) return tr('err.server');
+  return tr('err.generic', { code: e.message });
 }
 
 export const loadSession = (sid) => JSON.parse(sessionStorage.getItem(`zerotray.s.${sid}`));

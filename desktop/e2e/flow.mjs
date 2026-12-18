@@ -13,8 +13,13 @@ const RELAY_DIR = resolve(DESKTOP, '../backend/src');
 const { PDFDocument } = createRequire(join(FRONTEND, 'package.json'))('pdf-lib');
 const RELAY = 'http://localhost:8799';
 const WEB = 'http://localhost:4199';
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PYTHON = process.env.PYTHON || 'python3';
+const BROWSERS = {
+  darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+  win32: ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'],
+  linux: ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'],
+};
+const CHROME = process.env.CHROME || (BROWSERS[process.platform] ?? []).find(existsSync) || BROWSERS.darwin[0];
+const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const work = mkdtempSync(join(tmpdir(), 'zerotray-e2e-'));
 const shots = join(work, 'shots');
 const data = join(work, 'data');
@@ -77,7 +82,7 @@ let electronProcess;
 try {
   await Promise.all([reachable(RELAY), reachable(WEB)]);
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
-  terminal = await _electron.launch({ args: [DESKTOP, `--user-data-dir=${join(work, 'electron')}`] });
+  terminal = await _electron.launch({ args: [DESKTOP, `--user-data-dir=${join(work, 'electron')}`], env: { ...process.env, ZEROTRAY_FAKE_PRINTERS: '1' } });
   electronProcess = terminal.process();
   const shop = watch(await terminal.firstWindow(), 'shop');
 
@@ -190,7 +195,7 @@ try {
   check(refused.includes('not a real printer'), `renamed PDF printer accepted: ${refused}`);
   log('only the real printer is offered, and a renamed PDF printer is refused');
   await shop.click('text=Print now');
-  await alice.waitForSelector('text=/^Shredded/', { timeout: 15000 });
+  await alice.waitForSelector('.state-SHREDDED', { timeout: 15000 });
   const [p1] = await prints();
   const sizes = await pagesOf(p1);
   writeFileSync(join(shots, '4-print.pdf'), Buffer.from(p1.pdf, 'base64'));
@@ -229,7 +234,7 @@ try {
   await shop.click('button.primary.big');
   await shop.waitForSelector('.modal select option:has-text("Counter HP")', { state: 'attached' });
   await shop.click('text=Print now');
-  await bob.waitForSelector('text=/^Shredded/', { timeout: 15000 });
+  await bob.waitForSelector('.state-SHREDDED', { timeout: 15000 });
   const p2 = (await prints())[1];
   check((await pagesOf(p2)).length === 2 && p2.red.every((n) => n === 0), 'packed photos printed wrong');
   check(p2.dark.every((n) => n > 100000), `photos printed blank: ${p2.dark}`);
@@ -278,23 +283,29 @@ try {
   await dave.click('header >> text=For print shops');
   await dave.click('#shops >> text=Register your print shop');
   for (const [label, value] of [['Shop name', 'Anna Prints'], ['Owner name', 'Anna'], ['Email', 'anna@example.com'], ['Phone', 'call me now'], ['City / address', 'Pune']]) await dave.fill(`label:has-text("${label}") input`, value);
-  await dave.click('button:has-text("Apply")');
+  await dave.click('button:has-text("Create shop account")');
   await dave.waitForSelector('text=Check the phone and try again.');
   await dave.fill('label:has-text("Phone") input', '+91 98765 43210');
   await dave.screenshot({ path: join(shots, '7-register.png'), fullPage: true });
-  await dave.click('button:has-text("Apply")');
-  await dave.waitForSelector('text=Application received');
-  const [application] = Object.values(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')).applications);
-  check(application.shop_name === 'Anna Prints' && application.status === 'PENDING', 'application not saved');
-  log('a shop can apply; a bad phone number is explained and the application waits for approval');
+  await dave.click('button:has-text("Create shop account")');
+  await dave.waitForSelector('text=Check your email');
+  const applications = Object.values(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')).applications).filter((a) => a.shop_name);
+  check(applications.length === 1 && applications[0].shop_name === 'Anna Prints' && applications[0].status === 'ACTIVE', `signup not activated: ${JSON.stringify(applications)}`);
+  log('a shop signs up by itself; a bad phone number is explained first');
 
   await accept(carolTag);
   await terminal.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
-  await terminal.evaluate(async ({ BrowserWindow }) => {
+  // The screen reloads after the crash; until it has, asking it anything fails, so keep asking for up to 15 s.
+  const reloaded = await terminal.evaluate(async ({ BrowserWindow }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0];
-    while (webContents.isLoading() || webContents.isCrashed()) await new Promise((r) => setTimeout(r, 100));
+    for (let tries = 0; tries < 150; tries++) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (webContents.isLoading() || webContents.isCrashed()) continue;
+      const signIn = await webContents.executeJavaScript('!!document.querySelector("input[type=password]")').catch(() => false);
+      if (signIn) return true;
+    }
+    return false;
   });
-  const reloaded = await terminal.evaluate(async ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('!!document.querySelector("input[type=password]")'));
   check(reloaded, 'app did not return to sign-in after a crash');
   log('a crashed screen restarts at sign-in with every key gone');
 

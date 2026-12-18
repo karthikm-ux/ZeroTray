@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
 import { getPacked, openPacked, readPackedFile } from '../lib/packed.js';
+import { explain } from '../lib/send.js';
 import CustomerScan from './CustomerScan.jsx';
 
 const forgetKey = () => window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -32,7 +33,7 @@ export default function Pickup() {
       forgetKey();
       setJob(restored);
     } catch (e) {
-      setError(e.message);
+      setError(explain(e));
     }
   }
 
@@ -41,7 +42,7 @@ export default function Pickup() {
   return (
     <main className="customer">
       <section className="card">
-        <h2>{t('pickup.title')}</h2>
+        <h1>{t('pickup.title')}</h1>
         <p className="hint">{t('pickup.notHere')}</p>
         <label className="file-pick">
           <span>{t('pickup.choose')}</span>
