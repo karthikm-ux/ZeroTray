@@ -175,6 +175,11 @@ class TimerScheduler:
             timer.cancel()
 
 
+class PrintNotifier:
+    def notify(self, subject: str, message: str) -> None:
+        print(f"[notify] {subject}\n{message}", flush=True)
+
+
 def start_reconciler(zerotray: ZeroTray, every_seconds: float) -> None:
     def loop() -> None:
         while True:
@@ -190,6 +195,6 @@ def local_zerotray(data_dir: Path) -> tuple[ZeroTray, JsonDb, DiskBlobs]:
     db = JsonDb(data_dir / "state.json")
     blobs = DiskBlobs(data_dir / "blobs")
     scheduler = TimerScheduler()
-    zerotray = ZeroTray(db, blobs, scheduler)
+    zerotray = ZeroTray(db, blobs, scheduler, PrintNotifier())
     scheduler.zerotray = zerotray
     return zerotray, db, blobs

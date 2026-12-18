@@ -31,6 +31,12 @@ describe('physicalPrinters', () => {
     expect(await windows(virtual)).toEqual([]);
   });
 
+  it('marks a printer that Windows tells to keep printed documents', async () => {
+    const details = [false, true].map((KeepPrintedJobs, i) => ({ Name: `HP ${i}`, DriverName: 'HP PCL 6', PortName: 'USB001', KeepPrintedJobs }));
+    const found = details.map((d) => ({ name: d.Name, displayName: d.Name }));
+    expect((await physicalPrinters(found, 'win32', async () => details)).map((p) => p.keepsCopies)).toEqual([false, true]);
+  });
+
   it('hides a printer Windows gives no details for, and fails if details cannot be read', async () => {
     const found = [{ name: 'Mystery', displayName: 'Mystery' }];
     expect(await physicalPrinters(found, 'win32', async () => [])).toEqual([]);

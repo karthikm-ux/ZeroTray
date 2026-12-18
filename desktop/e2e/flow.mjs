@@ -14,6 +14,7 @@ const { PDFDocument } = createRequire(join(FRONTEND, 'package.json'))('pdf-lib')
 const RELAY = 'http://localhost:8799';
 const WEB = 'http://localhost:4199';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const PYTHON = process.env.PYTHON || 'python3';
 const work = mkdtempSync(join(tmpdir(), 'zerotray-e2e-'));
 const shots = join(work, 'shots');
 const data = join(work, 'data');
@@ -26,9 +27,9 @@ const check = (ok, message) => {
 const children = [];
 const start = (cmd, args, cwd) => children.push(spawn(cmd, args, { cwd, stdio: 'ignore' }));
 const blobs = () => (existsSync(join(data, 'blobs/sessions')) ? readdirSync(join(data, 'blobs/sessions')).filter((f) => f.endsWith('.bin')) : []);
-const { password } = JSON.parse(execFileSync('python3', ['local_server.py', '--data', data, 'create-vendor', 'e2e-shop', 'E2E Shop', 'e2e'], { cwd: RELAY_DIR }));
-execFileSync('npx', ['vite', 'build', '--outDir', join(work, 'web')], { cwd: FRONTEND, env: { ...process.env, VITE_API_BASE_URL: RELAY }, stdio: 'ignore' });
-start('python3', ['local_server.py', '--data', data, '--port', '8799', '--reconcile-every', '2'], RELAY_DIR);
+const { password } = JSON.parse(execFileSync(PYTHON, ['local_server.py', '--data', data, 'create-vendor', 'e2e-shop', 'E2E Shop', 'e2e'], { cwd: RELAY_DIR }));
+execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', join(work, 'web')], { cwd: FRONTEND, env: { ...process.env, VITE_API_BASE_URL: RELAY }, stdio: 'ignore' });
+start(PYTHON, ['local_server.py', '--data', data, '--port', '8799', '--reconcile-every', '2'], RELAY_DIR);
 start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--outDir', join(work, 'web'), '--port', '4199', '--strictPort'], FRONTEND);
 
 const reachable = async (url) => {
@@ -46,7 +47,31 @@ const watch = (page, who) => {
   return page;
 };
 
+const cameraShowing = async (shop) => {
+  const [W, H, SIDE] = [1280, 720, 560];
+  const luma = await shop.evaluate(
+    ([w, h, side]) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#999';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(document.querySelector('.qr-panel img'), (w - side) / 2, (h - side) / 2, side, side);
+      const d = ctx.getImageData(0, 0, w, h).data;
+      let out = '';
+      for (let i = 0; i < d.length; i += 4) out += String.fromCharCode(16 + Math.round(d[i] * 0.86));
+      return btoa(out);
+    },
+    [W, H, SIDE],
+  );
+  const path = join(work, 'camera.y4m');
+  writeFileSync(path, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\nFRAME\n`), Buffer.from(luma, 'base64'), Buffer.alloc((W * H) / 2, 128)]));
+  return chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${path}`] });
+};
+
 let browser;
+let cameraBrowser;
 let terminal;
 let electronProcess;
 try {
@@ -65,14 +90,17 @@ try {
       { name: 'renamed', displayName: 'Canon LBP', options: { 'device-uri': 'cups-pdf:/' } },
     ];
     webContents.print = async (options, done) => {
-      const red = await webContents.executeJavaScript(`[...document.querySelectorAll('#print-root canvas')].map((c) => {
-        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-        let n = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i] - d[i + 1] > 40) n++;
-        return n;
-      })`);
+      const { red, dark } = await webContents.executeJavaScript(`(() => {
+        const share = (test) => [...document.querySelectorAll('#print-root canvas')].map((c) => {
+          const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+          let n = 0;
+          for (let i = 0; i < d.length; i += 4) if (test(d[i], d[i + 1])) n++;
+          return n;
+        });
+        return { red: share((r, g) => r - g > 40), dark: share((r, g) => r < 128 && g < 128) };
+      })()`);
       const pdf = await webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
-      globalThis.prints.push({ options, red, pdf: pdf.toString('base64') });
+      globalThis.prints.push({ options, red, dark, pdf: pdf.toString('base64') });
       done(true, '');
     };
   });
@@ -105,7 +133,7 @@ try {
   };
   const accept = async (tag) => {
     await shop.click(`.job-card:has-text("${tag}") >> text=Accept`, { timeout: 15000 });
-    await shop.waitForSelector('.screen-page', { timeout: 15000 });
+    await shop.waitForSelector('.doc-card.ready', { timeout: 15000 });
   };
   const jobNumber = async (page) => {
     await page.waitForURL(/\/c\//);
@@ -204,7 +232,9 @@ try {
   await bob.waitForSelector('text=/^Shredded/', { timeout: 15000 });
   const p2 = (await prints())[1];
   check((await pagesOf(p2)).length === 2 && p2.red.every((n) => n === 0), 'packed photos printed wrong');
-  await bob.goto(WEB);
+  check(p2.dark.every((n) => n > 100000), `photos printed blank: ${p2.dark}`);
+  await bob.goto(`${WEB}/send`);
+  await bob.waitForSelector('text=Pack before I travel');
   check(!(await bob.isVisible('text=Packed on this device')), 'packed copy not deleted after use');
   log('two photos packed early, released with the typed shop code, printed without a watermark, then deleted');
 
@@ -221,6 +251,8 @@ try {
   await otherPhone.goto('about:blank');
   await otherPhone.goto(link);
   await otherPhone.setInputFiles('input[type=file]', saved);
+  await otherPhone.waitForSelector('input[placeholder="7UV-HYU"]');
+  check(!otherPhone.url().includes('#'), 'pickup key left in the address bar');
   const fourth = await freshQr(second.url);
   await otherPhone.fill('input[placeholder="7UV-HYU"]', fourth.code);
   await otherPhone.click('text=Connect to shop');
@@ -228,6 +260,33 @@ try {
   await otherPhone.click('text=Print packed document');
   const carolTag = await jobNumber(otherPhone);
   log('private-tab recovery: link plus saved file works on another phone; a wrong key is refused');
+
+  const fifth = await freshQr(fourth.url);
+  cameraBrowser = await cameraShowing(shop);
+  const dave = watch(await cameraBrowser.newPage({ viewport: { width: 400, height: 860 } }), 'dave');
+  await dave.goto(WEB);
+  await dave.screenshot({ path: join(shots, '6-landing-phone.png'), fullPage: true });
+  await dave.click('text=Print a document');
+  await dave.click('text=Scan or enter shop code');
+  await dave.click('text=Scan shop QR');
+  await dave.waitForSelector('text=Yes, it matches', { timeout: 15000 });
+  check((await dave.textContent('.pairing-tag')).trim() === fifth.code, 'scanned the wrong shop');
+  check(!(await dave.$('video')), 'camera left running after the scan');
+  log('landing page leads to the scanner, which reads the shop QR through the camera');
+
+  await dave.goto(WEB);
+  await dave.click('header >> text=For print shops');
+  await dave.click('#shops >> text=Register your print shop');
+  for (const [label, value] of [['Shop name', 'Anna Prints'], ['Owner name', 'Anna'], ['Email', 'anna@example.com'], ['Phone', 'call me now'], ['City / address', 'Pune']]) await dave.fill(`label:has-text("${label}") input`, value);
+  await dave.click('button:has-text("Apply")');
+  await dave.waitForSelector('text=Check the phone and try again.');
+  await dave.fill('label:has-text("Phone") input', '+91 98765 43210');
+  await dave.screenshot({ path: join(shots, '7-register.png'), fullPage: true });
+  await dave.click('button:has-text("Apply")');
+  await dave.waitForSelector('text=Application received');
+  const [application] = Object.values(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')).applications);
+  check(application.shop_name === 'Anna Prints' && application.status === 'PENDING', 'application not saved');
+  log('a shop can apply; a bad phone number is explained and the application waits for approval');
 
   await accept(carolTag);
   await terminal.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
@@ -248,5 +307,6 @@ try {
   await Promise.race([terminal?.close().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
   electronProcess?.kill('SIGKILL');
   await browser?.close();
+  await cameraBrowser?.close();
   children.forEach((c) => c.kill());
 }

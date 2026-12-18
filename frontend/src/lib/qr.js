@@ -29,6 +29,14 @@ export function parseQrFragment(hash) {
   }
 }
 
+export function parseScannedQr(text) {
+  try {
+    return parseQrFragment(new URL(text).hash);
+  } catch {
+    return null;
+  }
+}
+
 export function parseQrPayload(p) {
   try {
     const pub = unb64url(p.vendor_pub);

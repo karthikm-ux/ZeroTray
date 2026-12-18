@@ -17,8 +17,18 @@
 .badges { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
 .badges li { background: #1e293b; padding: 0.35rem 0.6rem; border-radius: 6px; font-size: 0.9rem; }
 .badges li.strong { background: #fbbf24; color: #111; font-weight: 800; }
+.screen-area { display: grid; gap: 0.8rem; justify-items: center; }
 .screen-pages { display: grid; gap: 1rem; justify-items: center; }
 .screen-page { max-width: 100%; height: auto; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.pager { display: flex; gap: 1rem; align-items: center; }
+.pager button { padding: 0.3rem 0.9rem; }
+.doc-card {
+  background: #000; color: #fff; border-radius: 14px; aspect-ratio: 210 / 297; width: min(100%, 420px); justify-self: center;
+  display: grid; place-content: center; text-align: center; gap: 0.6rem; padding: 2rem; pointer-events: none;
+}
+.doc-card-tag { font-size: 4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.doc-card-specs { margin: 0; font-size: 1.4rem; font-weight: 600; }
+.doc-card-note { margin: 0.8rem 0 0; color: #94a3b8; font-size: 0.95rem; }
 .shredded-banner { grid-column: 1 / -1; text-align: center; padding: 4rem 1rem; }
 .shredded-banner h2 { color: #4ade80; font-size: 2rem; }
 .shredded-banner.shred-failed h2 { color: #fbbf24; }
@@ -34,9 +44,6 @@ button.link { background: none; color: #7dd3fc; padding: 0; margin-left: auto; f
 .qr-panel .pairing-tag { font-size: 2.6rem; }
 .pairing-label { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .shop-name { font-weight: 700; font-size: 1.2rem; }
-.screen-area { display: grid; gap: 0.8rem; justify-items: center; }
-.pager { display: flex; gap: 1rem; align-items: center; }
-.pager button { padding: 0.3rem 0.9rem; }
 @media (max-width: 900px) { .vendor-home { grid-template-columns: 1fr; } }
 #print-root { display: none; }
 @media print {
@@ -58,4 +65,6 @@ button.link { background: none; color: #7dd3fc; padding: 0; margin-left: auto; f
 .modal-actions button { flex: 1; }
 .qr-panel .fingerprint { font-size: 1.05rem; }
 .update { background: #14532d; padding: 0.3rem 0.8rem; }
+.update-note { max-width: 460px; margin: 2rem auto 0; padding: 0.6rem 0.9rem; border-radius: 8px; background: #14532d; text-align: center; }
 [hidden] { display: none !important; }
+.app-version { font-size: 0.75rem; font-weight: 500; color: #94a3b8; background: #1e293b; border-radius: 999px; padding: 0.1rem 0.5rem; vertical-align: middle; }

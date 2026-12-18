@@ -7,7 +7,7 @@ const VIRTUAL_URI = /^(cups-pdf|file|pdf|fax|null):|\/dev\/null/i;
 export const isVirtualPrinter = ({ name = '', displayName = '', driver = '', port = '', uri = '' }) =>
   [name, displayName, driver].some((text) => VIRTUAL_NAME.test(text)) || port.split(',').some((p) => VIRTUAL_PORT.test(p.trim())) || VIRTUAL_URI.test(uri);
 
-const GET_PRINTERS = 'ConvertTo-Json -Compress -InputObject @(Get-Printer | Select-Object Name, DriverName, PortName)';
+const GET_PRINTERS = 'ConvertTo-Json -Compress -InputObject @(Get-Printer | Select-Object Name, DriverName, PortName, KeepPrintedJobs)';
 
 export async function physicalPrinters(found, platform = process.platform, run = powershell) {
   let described;
@@ -15,9 +15,9 @@ export async function physicalPrinters(found, platform = process.platform, run =
     const details = new Map((await run(GET_PRINTERS)).map((p) => [p.Name, p]));
     described = found
       .filter((p) => details.get(p.name)?.DriverName && details.get(p.name)?.PortName)
-      .map((p) => ({ name: p.name, displayName: p.displayName, driver: details.get(p.name).DriverName, port: details.get(p.name).PortName }));
+      .map((p) => ({ name: p.name, displayName: p.displayName, driver: details.get(p.name).DriverName, port: details.get(p.name).PortName, keepsCopies: details.get(p.name).KeepPrintedJobs === true }));
   } else {
     described = found.map((p) => ({ name: p.name, displayName: p.displayName, driver: p.options?.['printer-make-and-model'], uri: p.options?.['device-uri'] }));
   }
-  return described.filter((p) => !isVirtualPrinter(p)).map(({ name, displayName }) => ({ name, displayName: displayName || name }));
+  return described.filter((p) => !isVirtualPrinter(p)).map(({ name, displayName, keepsCopies = false }) => ({ name, displayName: displayName || name, keepsCopies }));
 }

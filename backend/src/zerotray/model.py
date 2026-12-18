@@ -14,18 +14,30 @@ DOWNLOAD_GET_TTL = 30
 WAIT_TTL = 900
 PRINT_SECONDS = 180
 EXTEND_SECONDS = 120
+STALE_TIMER_SLACK = 60
 RETENTION = 48 * 3600
 IDEMPOTENCY_TTL = 3600
 MAX_BYTES = 10 * 1024 * 1024
 MAX_CIPHERTEXT = MAX_BYTES + 4096 + 64
 MAX_PAGES = 50
 MAX_PENDING = 5
+SIGNUPS_PER_DAY = 20
+SIGNUPS_PER_IP_PER_DAY = 5
+INVITE_RESEND_AFTER = 24 * 3600
+QUOTA_TTL = 2 * 24 * 3600
 
 VENDORS = "vendors"
 VENDOR_SESSIONS = "vendor_sessions"
 PRINT_SESSIONS = "print_sessions"
 IDEMPOTENCY = "idempotency"
-KEYS = {VENDORS: "sub", VENDOR_SESSIONS: "shop_session_id", PRINT_SESSIONS: "session_id", IDEMPOTENCY: "idempotency_pk"}
+APPLICATIONS = "applications"
+KEYS = {
+    VENDORS: "sub",
+    VENDOR_SESSIONS: "shop_session_id",
+    PRINT_SESSIONS: "session_id",
+    IDEMPOTENCY: "idempotency_pk",
+    APPLICATIONS: "application_id",
+}
 
 NON_TERMINAL = ("CREATED", "HANDED_OFF", "CLAIMED", "FETCHED")
 VENDOR_HELD = ("CLAIMED", "FETCHED")
@@ -33,6 +45,8 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 PAIRING_TAG_RE = re.compile(r"^[A-Z0-9]{3}-[A-Z0-9]{3}$")
 IDEM_KEY_RE = re.compile(r"^[A-Za-z0-9-]{16,64}$")
+EMAIL_RE = re.compile(r"^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$")
+PHONE_RE = re.compile(r"^\+?[0-9][0-9 ()-]{6,18}$")
 PAGE_RANGE_RE = re.compile(r"^\d{1,2}(-\d{1,2})?(,\d{1,2}(-\d{1,2})?)*$")
 
 
@@ -68,6 +82,20 @@ class Scheduler(Protocol):
     def cancel(self, name: str) -> None: ...
 
 
+class Notifier(Protocol):
+    def notify(self, subject: str, message: str) -> None: ...
+
+
+class Accounts(Protocol):
+    def invite(self, email: str, shop_name: str) -> str:
+        """Create the shop's login and email it a temporary password; return its sub. Existing login: return its sub, send nothing."""
+        ...
+
+    def resend_invite(self, email: str) -> bool:
+        """Email a fresh temporary password if the login was never used; return whether one was sent."""
+        ...
+
+
 def now() -> int:
     return int(time.time())
 
@@ -98,6 +126,14 @@ def sha256_b64(value: Any, field: str) -> str:
     except binascii.Error:
         raise ApiError(400, {"error": f"invalid_{field}"}) from None
     return value
+
+
+def as_line(body: dict, field: str, lo: int, hi: int) -> str:
+    v = body.get(field)
+    require(isinstance(v, str), 400, f"invalid_{field}")
+    v = v.strip()
+    require(lo <= len(v) <= hi and v.isprintable(), 400, f"invalid_{field}")
+    return v
 
 
 def as_int(body: dict, field: str, lo: int, hi: int) -> int:

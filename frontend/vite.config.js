@@ -1,15 +1,14 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
-function csp(apiBase, cognitoRegion, blobOrigin) {
+function csp(apiBase, blobOrigin) {
   const api = apiBase.startsWith('/') ? '' : new URL(apiBase).origin;
-  const cognito = cognitoRegion ? ` https://cognito-idp.${cognitoRegion}.amazonaws.com` : '';
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
-    `connect-src 'self' ${api}${cognito} ${blobOrigin || 'https://*.amazonaws.com'}`,
+    `connect-src 'self' ${api} ${blobOrigin || 'https://*.amazonaws.com'}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -27,7 +26,7 @@ export default defineConfig(({ mode }) => {
         name: 'inject-csp',
         apply: 'build',
         transformIndexHtml: (html) =>
-          html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp(apiBase, env.VITE_COGNITO_REGION, env.VITE_BLOB_ORIGIN)}" />`),
+          html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp(apiBase, env.VITE_BLOB_ORIGIN)}" />`),
       },
     ],
     build: { sourcemap: false },

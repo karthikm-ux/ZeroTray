@@ -446,7 +446,7 @@ In accordance with **AWS Winter Hacks 2026** rules, we disclose all AI tools use
 2. The customer scans the QR or types the code, then checks it against the shop's screen. This uses up the QR.
 3. The customer's browser joins photos and PDFs into one PDF, packs it with the print settings (`ZFPV-1`), and encrypts it with AES-256-GCM. The key is wrapped for that shop's key only.
 4. The relay stores the encrypted file. The shop app downloads it, checks its SHA-256, and tells the relay to delete its copy before decrypting.
-5. The app never draws the document on screen. It shows a solid black card with only the job number, page count, paper size, colour and copies. The print window locks copies and pages to what the customer chose. Printer, colour, paper and double-sided can be changed.
+5. With Full Blind (the default) the app never draws the document on screen: it shows a solid black card with only the job number, page count, paper size, colour and copies. With Safe Preview it shows the pages with every box the customer marked painted solid black, plus a faint watermark with the shop and job number. The print window locks copies and pages to what the customer chose. Printer, colour, paper and double-sided can be changed.
 6. Only the chosen pages are drawn and sent silently to the printer. The app then clears the document and shreds the session.
 
 ### Early Upload
@@ -485,13 +485,14 @@ To be emailed when a file deletion fails or a shop applies, set your address the
 ALERT_EMAIL=you@example.com ./infra/deploy.sh backend
 ```
 
-Shops apply at `/vendor/register`. Public sign-up stays off in Cognito: each application waits as `PENDING` until you approve it, which creates the login and emails the shop a temporary password and the installer link.
+Shops sign up at `/vendor/register` with no admin step. Public sign-up stays off in Cognito, so the only way an account is made is the relay's `POST /vendor/apply`. It creates the login, and Cognito emails the temporary password and installer link to that address, so only someone who can read that inbox can sign in. The shop app then makes them choose their own password. At most 20 shops a day can sign up in total (which keeps Cognito's free 50 emails a day in reserve), at most 5 from one network, and a shop that never signed in gets a new temporary password at most once a day. You get an email for each new shop. To see signups, or block a shop at once (sign-in refused, open app cut off):
 ```bash
 cd backend
-uv run --extra aws python src/onboard_vendor_aws.py pending
-uv run --extra aws python src/onboard_vendor_aws.py approve <application id>
+uv run --extra aws python src/onboard_vendor_aws.py list
+uv run --extra aws python src/onboard_vendor_aws.py disable <shop id>
+uv run --extra aws python src/onboard_vendor_aws.py enable <shop id>
 ```
-To create a login directly, without an application or an email:
+To create a login yourself, without the signup page or an email:
 ```bash
 uv run --extra aws python src/onboard_vendor_aws.py create sharma-xerox "Sharma Xerox" sharma
 ```
