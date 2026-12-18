@@ -32,6 +32,12 @@ export default {
   'landing.footer.services': '13 AWS சேவைகளில் இயங்குகிறது; அவற்றில் எதுவும் உங்கள் ஆவணங்களைப் படிக்க முடியாது: {services}.',
   'landing.footer.code': 'GitHub-ல் குறியீட்டைப் பாருங்கள்',
   'landing.footer.hackathon': 'ZeroTray ஒரு ஹேக்கத்தான் திட்டம். முதலில் மாதிரி ஆவணங்களுடன் முயற்சி செய்யுங்கள்.',
+  'landing.ticket.caption': 'கவுண்டரில் உங்கள் போனில் இப்படித் தெரியும்',
+  'track.label': 'உங்கள் பிரிண்ட்',
+  'track.sent': 'அனுப்பப்பட்டது',
+  'track.accepted': 'ஏற்கப்பட்டது',
+  'track.printed': 'பிரிண்ட் ஆனது',
+  'track.shredded': 'அழிக்கப்பட்டது',
 
   'home.tagline': 'கடையில் முக்கியமான ஆவணங்களை பிரிண்ட் செய்யுங்கள், கோப்பை விட்டுச் செல்லாமல்.',
   'home.atShop.title': 'நான் கடையில் இருக்கிறேன்',

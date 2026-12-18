@@ -5,6 +5,7 @@ import { LanguagePicker, LanguageProvider, useT } from './i18n/index.jsx';
 import Home from './routes/Home.jsx';
 import Landing from './routes/Landing.jsx';
 import './styles.css';
+import './theme/theme.js';
 
 // The landing and start pages load at once; every other page downloads its own code when first opened.
 const CustomerScan = lazy(() => import('./routes/CustomerScan.jsx'));
