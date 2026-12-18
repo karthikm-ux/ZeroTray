@@ -7,9 +7,17 @@ Parameters:
     Type: String
     Default: ""
     Description: Address emailed when a file deletion fails or a new shop signs up. Leave empty for no emails.
+  ReleasesCdn:
+    Type: String
+    Default: "off"
+    AllowedValues: ["on", "off"]
+    Description: >-
+      "on" serves shop app downloads and updates from S3 + CloudFront instead of the Amplify downloads branch.
+      CloudFront needs the AWS account to be verified by AWS Support first.
 
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  UseReleasesCdn: !Equals [!Ref ReleasesCdn, "on"]
 
 Globals:
   Function:
@@ -108,12 +116,19 @@ Resources:
               StringEquals: { s3:authType: REST-QUERY-STRING }
               NumericGreaterThan: { s3:signatureAge: 90000 }
 
+  # The two tables that hold lasting data (shops and their signups) are protected from deletion and can be restored to
+  # any second of the last 35 days. The session tables hold only short-lived jobs and are deliberately not backed up:
+  # a backup would keep job records that ZeroTray promises to delete.
   VendorsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: sub, AttributeType: S }]
       KeySchema: [{ AttributeName: sub, KeyType: HASH }]
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
 
   VendorSessionsTable:
     Type: AWS::DynamoDB::Table
@@ -157,28 +172,49 @@ Resources:
 
   ApplicationsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: application_id, AttributeType: S }]
       KeySchema: [{ AttributeName: application_id, KeyType: HASH }]
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
 
   VendorUserPool:
     Type: AWS::Cognito::UserPool
+    # Every shop's login lives here; it can't be recreated, so it is never deleted by accident.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       UserPoolName: !Sub ${AWS::StackName}-vendors
+      DeletionProtection: ACTIVE
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
         InviteMessageTemplate:
           EmailSubject: Your ZeroTray shop login
-          EmailMessage: !Sub >-
-            Your ZeroTray shop account is ready.<br><br>Username: {username}<br>Temporary password: {####}<br><br>
-            1. Install ZeroTray on the Windows PC connected to your printer: https://${DownloadsBranch.BranchName}.${Site.DefaultDomain}/ZeroTray-Setup.exe<br>
-            2. Sign in with these details and choose your own password. The temporary password works for 7 days.
+          EmailMessage: !Sub
+            - >-
+              Your ZeroTray shop account is ready.<br><br>Username: {username}<br>Temporary password: {####}<br><br>
+              1. Install ZeroTray on the Windows PC connected to your printer: ${InstallerUrl}<br>
+              2. Sign in with these details and choose your own password. The temporary password works for 7 days.
+            - InstallerUrl: !If
+                - UseReleasesCdn
+                - !Sub https://${ReleasesCdnDistribution.DomainName}/ZeroTray-Setup.exe
+                - !Sub https://${DownloadsBranch.BranchName}.${Site.DefaultDomain}/ZeroTray-Setup.exe
       Policies:
         PasswordPolicy: { MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: true }
+      # Shops reset a forgotten password themselves with a code sent to their verified email.
       AccountRecoverySetting:
-        RecoveryMechanisms: [{ Name: admin_only, Priority: 1 }]
+        RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your ZeroTray password reset code
+        EmailMessage: >-
+          Your ZeroTray password reset code is {####}<br><br>
+          Enter it in the ZeroTray app on your shop PC. If you didn't ask to reset your password, ignore this email:
+          your password stays the same.
 
   VendorUserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -186,11 +222,19 @@ Resources:
       UserPoolId: !Ref VendorUserPool
       GenerateSecret: false
       WriteAttributes: [name]
-      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      # Sign-ins last 1 hour; the shop app renews them in the background with the refresh token, which it keeps in
+      # memory only. Each renewal also replaces the refresh token (rotation), and signing out revokes it. So blocking
+      # a shop, a global sign-out or a stolen token stops working within the hour.
+      # Rotation replaces the REFRESH_TOKEN_AUTH flow: the app renews with GetTokensFromRefreshToken instead.
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH]
       PreventUserExistenceErrors: ENABLED
-      IdTokenValidity: 12
-      AccessTokenValidity: 12
-      TokenValidityUnits: { IdToken: hours, AccessToken: hours }
+      EnableTokenRevocation: true
+      RefreshTokenRotation: { Feature: ENABLED, RetryGracePeriodSeconds: 30 }
+      IdTokenValidity: 1
+      AccessTokenValidity: 1
+      # How long an app left open stays signed in without the password being typed again.
+      RefreshTokenValidity: 7
+      TokenValidityUnits: { IdToken: hours, AccessToken: hours, RefreshToken: days }
 
   ShredScheduleGroup:
     Type: AWS::Scheduler::ScheduleGroup
@@ -414,6 +458,53 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
+  # Customers or shops are getting server errors: a bug, an AWS problem or a limit being hit.
+  ApiServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-api-server-errors
+      AlarmDescription: !Sub >-
+        The ZeroTray API answered with server errors (5xx) at least 5 times in 5 minutes. Search the log group
+        /${AWS::StackName} for "server_error" to see which request failed and why.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions: [{ Name: ApiId, Value: !Ref HttpApi }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  ApiFunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-api-function-errors
+      AlarmDescription: !Sub >-
+        A ZeroTray API function failed or timed out at least 3 times in 5 minutes. Search the log group
+        /${AWS::StackName} for "server_error" or "Task timed out".
+      Metrics:
+        - Id: total
+          Expression: customer + vendor + apply
+          Label: API function errors
+        - Id: customer
+          ReturnData: false
+          MetricStat: { Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref CustomerFunction }] }, Period: 300, Stat: Sum }
+        - Id: vendor
+          ReturnData: false
+          MetricStat: { Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref VendorFunction }] }, Period: 300, Stat: Sum }
+        - Id: apply
+          ReturnData: false
+          MetricStat: { Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref ApplyFunction }] }, Period: 300, Stat: Sum }
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -429,13 +520,14 @@ Resources:
         AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [authorization, content-type, x-customer-token, x-idempotency-key]
         MaxAge: 600
+      # Shop apps check for jobs every 10 s when quiet and every 2.5 s when busy; customers check status every 2-10 s.
       DefaultRouteSettings:
-        ThrottlingRateLimit: 20
-        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 50
+        ThrottlingBurstLimit: 100
       RouteSettings:
         "GET /vendor/jobs":
-          ThrottlingRateLimit: 50
-          ThrottlingBurstLimit: 100
+          ThrottlingRateLimit: 100
+          ThrottlingBurstLimit: 200
         "POST /sessions":
           ThrottlingRateLimit: 5
           ThrottlingBurstLimit: 10
@@ -445,6 +537,84 @@ Resources:
         "GET /codes/{code}":
           ThrottlingRateLimit: 5
           ThrottlingBurstLimit: 10
+
+  # Shop app installers, map files (.blockmap) and the update feed, served through CloudFront. The bucket is
+  # private: only this distribution can read it. Installers are public downloads, so S3-managed encryption is enough.
+  ReleasesBucket:
+    Type: AWS::S3::Bucket
+    Condition: UseReleasesCdn
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-stuck-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  ReleasesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: UseReleasesCdn
+    Properties:
+      Bucket: !Ref ReleasesBucket
+      PolicyDocument:
+        Statement:
+          - Sid: ReadOnlyThroughThisDistribution
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub ${ReleasesBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${ReleasesCdnDistribution}
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt ReleasesBucket.Arn, !Sub "${ReleasesBucket.Arn}/*"]
+            Condition: { Bool: { aws:SecureTransport: false } }
+
+  ReleasesOriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: UseReleasesCdn
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${AWS::StackName}-releases
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  ReleasesCdnDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: UseReleasesCdn
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub ${AWS::StackName} shop app downloads and updates
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200
+        DefaultRootObject: index.html
+        Origins:
+          - Id: releases
+            DomainName: !GetAtt ReleasesBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt ReleasesOriginAccess.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+        DefaultCacheBehavior:
+          TargetOriginId: releases
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          Compress: false
+          # Managed policies: UseOriginCacheControlHeaders (each file sets its own caching) and SecurityHeadersPolicy.
+          CachePolicyId: 83da9c7e-98b4-4e11-a168-04f0df8e2c65
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
 
   Site:
     Type: AWS::Amplify::App
@@ -511,3 +681,12 @@ Outputs:
     Value: !Sub https://${WebBranch.BranchName}.${Site.DefaultDomain}
   DownloadsUrl:
     Value: !Sub https://${DownloadsBranch.BranchName}.${Site.DefaultDomain}
+  ReleasesBucket:
+    Condition: UseReleasesCdn
+    Value: !Ref ReleasesBucket
+  ReleasesUrl:
+    Condition: UseReleasesCdn
+    Value: !Sub https://${ReleasesCdnDistribution.DomainName}
+  ReleasesDistributionId:
+    Condition: UseReleasesCdn
+    Value: !Ref ReleasesCdnDistribution

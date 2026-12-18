@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { tr, useT } from '../i18n/index.jsx';
 import { applyShop } from '../lib/api.js';
 
 const FIELDS = [
-  { name: 'shop_name', label: 'Shop name', autoComplete: 'organization', minLength: 2, maxLength: 80 },
-  { name: 'owner_name', label: 'Owner name', autoComplete: 'name', minLength: 2, maxLength: 80 },
-  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email', maxLength: 254 },
-  { name: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel', minLength: 7, maxLength: 20 },
-  { name: 'address', label: 'City / address', autoComplete: 'street-address', minLength: 2, maxLength: 200 },
+  { name: 'shop_name', autoComplete: 'organization', minLength: 2, maxLength: 80 },
+  { name: 'owner_name', autoComplete: 'name', minLength: 2, maxLength: 80 },
+  { name: 'email', type: 'email', autoComplete: 'email', maxLength: 254 },
+  { name: 'phone', type: 'tel', autoComplete: 'tel', minLength: 7, maxLength: 20 },
+  { name: 'address', autoComplete: 'street-address', minLength: 2, maxLength: 200 },
 ];
 
 function explain(e) {
+  if (e instanceof TypeError) return tr('err.network');
   const field = FIELDS.find((f) => e.message === `invalid_${f.name}`);
-  if (field) return `Check the ${field.label.toLowerCase()} and try again.`;
-  if (e.message === 'signup_limit') return 'We’ve reached today’s limit for new shops. Please try again tomorrow.';
-  if (e.status === 429) return 'Too many requests right now. Wait a minute and try again.';
-  return 'Your shop could not be registered. Check your connection and try again.';
+  if (field) return tr('register.checkField', { field: tr(`register.${field.name}`).toLowerCase() });
+  if (e.message === 'signup_limit') return tr('register.limit');
+  if (e.status === 429) return tr('register.tooMany');
+  return tr('register.failed');
 }
 
 export default function VendorRegister() {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
@@ -40,27 +43,29 @@ export default function VendorRegister() {
   return (
     <main className="customer">
       <header className="brand">
-        <h1>Register your print shop</h1>
-        <p>Your shop is ready as soon as you open the login email we send you.</p>
+        <h1>{t('register.title')}</h1>
+        <p>{t('register.tagline')}</p>
       </header>
       {done ? (
         <section className="card" role="status">
-          <h2>Check your email</h2>
-          <p>We’ve emailed you a temporary password and the link to download the ZeroTray shop app. Sign in to the app with your email and that password, then choose your own.</p>
-          <p className="hint">The email comes from no-reply@verificationemail.com. If it isn’t in your inbox within a few minutes, check spam. Already registered? Use your own password. A new temporary password is sent at most once a day.</p>
-          <Link to="/">Back to ZeroTray</Link>
+          <h2>{t('register.doneTitle')}</h2>
+          <p>{t('register.doneText')}</p>
+          <p className="hint">{t('register.doneHint')}</p>
+          <Link to="/">{t('register.back')}</Link>
         </section>
       ) : (
         <form className="card" onSubmit={submit}>
-          {FIELDS.map(({ name, label, ...input }) => (
+          {FIELDS.map(({ name, ...input }) => (
             <label key={name}>
-              {label}
+              {t(`register.${name}`)}
               <input required name={name} {...input} />
             </label>
           ))}
-          <p className="hint">We use these details only to set up your shop and contact you about it.</p>
+          <p className="hint">
+            {t('register.privacy')} <Link to="/privacy">{t('legal.privacyLink')}</Link> · <Link to="/terms">{t('legal.termsLink')}</Link>
+          </p>
           <button className="primary big" disabled={busy}>
-            {busy ? 'Creating…' : 'Create shop account'}
+            {busy ? t('register.creating') : t('register.create')}
           </button>
           {error && (
             <p className="error" role="alert">

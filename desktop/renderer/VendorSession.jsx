@@ -39,6 +39,8 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
   const [choosing, setChoosing] = useState(false);
   const [progress] = useState(() => ({ title: newPrintTitle(), sent: 0, total: 0 }));
   const [deadline, setDeadline] = useState(claim.deadline);
+  const deadlineRef = useRef(claim.deadline);
+  deadlineRef.current = deadline;
   const [extensionUsed, setExtensionUsed] = useState(claim.extension_used);
   const [left, setLeft] = useState(secondsLeft(claim.deadline));
   const [paused, setPaused] = useBlackout();
@@ -141,8 +143,15 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
 
   useEffect(() => {
     const t = setInterval(async () => {
+      // While pages are going to the printer, let them finish (as the countdown does): print() clears the job right
+      // after. Stopping halfway would leave the customer with part of a document.
+      if (printState.active) return;
       const s = await vendorApi.status(sid).catch(() => null);
-      if (s && !['CLAIMED', 'FETCHED'].includes(s.status)) wipe('Customer shredded it — Document Shredded, Buffers Cleared', { callShred: false });
+      if (s && !printState.active && !['CLAIMED', 'FETCHED'].includes(s.status)) {
+        wipe(s.status === 'SHREDDED' && secondsLeft(deadlineRef.current) > 0 ? 'Customer shredded it — Document Shredded, Buffers Cleared' : 'Time up — Document Shredded, Buffers Cleared', {
+          callShred: false,
+        });
+      }
     }, 2500);
     const onHide = () => wipe('App closed', { keepalive: true });
     window.addEventListener('pagehide', onHide);
@@ -163,6 +172,12 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
       window.zerotray.setJobOpen(false);
     };
   }, []);
+
+  // If this screen goes away without the job being closed (the shop was signed out or blocked mid-job), still clear
+  // the document from memory and tell the relay to shred it. wipe() does nothing if the job was already closed.
+  const wipeRef = useRef(wipe);
+  wipeRef.current = wipe;
+  useEffect(() => () => wipeRef.current('Signed out', { keepalive: true }), []);
 
   async function print(choice) {
     setChoosing(false);

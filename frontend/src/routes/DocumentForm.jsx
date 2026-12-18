@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { packEnvelope } from '../crypto/envelope.js';
 import { zero } from '../crypto/zfpv.js';
 import { detectRegions } from '../detect/textLayer.js';
+import { useT } from '../i18n/index.jsx';
+import { explain } from '../lib/send.js';
 import { filesToPdf } from '../lib/toPdf.js';
 import { openPdf, parsePageRange } from '../pdf/render.js';
 import PrintSettings, { DEFAULT_SETTINGS } from './PrintSettings.jsx';
@@ -12,6 +14,7 @@ const MAX_PAGES = 50;
 const round = (v) => Math.round(v * 1e4) / 1e4;
 
 export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
+  const t = useT();
   const [pdf, setPdf] = useState(null);
   const [regions, setRegions] = useState({});
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
@@ -29,18 +32,18 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
   async function loadFiles(files) {
     if (!files.length) return;
     setError('');
-    setBusy('Preparing the document on this device…');
+    setBusy(t('form.preparing'));
     let bytes;
     try {
       bytes = await filesToPdf(files);
-      if (bytes.length > MAX_BYTES) throw new Error('the document is over 10 MB');
+      if (bytes.length > MAX_BYTES) throw new Error(t('form.tooBig'));
       const opened = await openPdf(bytes);
       const pages = opened.doc.numPages;
       if (pages > MAX_PAGES) {
         await opened.close();
-        throw new Error(`the document has ${pages} pages; the limit is ${MAX_PAGES}`);
+        throw new Error(t('form.tooManyPages', { pages, max: MAX_PAGES }));
       }
-      setBusy('Looking for Aadhaar, PAN, phone numbers… (on this device only)');
+      setBusy(t('form.detecting'));
       const found = {};
       for (let p = 1; p <= pages; p++) found[p] = await detectRegions(opened.doc, p);
       setRegions(found);
@@ -48,7 +51,7 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       setPdf({ ...opened, bytes });
     } catch (e) {
       zero(bytes);
-      setError(`Could not use that file: ${e.message}`);
+      setError(t('form.cantUse', { reason: e.message }));
     } finally {
       setBusy('');
     }
@@ -66,7 +69,7 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
     setError('');
     const pages = pdf.doc.numPages;
     const selected = parsePageRange(settings.page_range);
-    if (!selected.length || !selected.every((p) => p >= 1 && p <= pages)) return setError(`Pages must be within 1-${pages}.`);
+    if (!selected.length || !selected.every((p) => p >= 1 && p <= pages)) return setError(t('form.pageRange', { pages }));
     const { add_watermark, watermark, ...printOptions } = settings;
     const meta = {
       pages,
@@ -77,7 +80,7 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
     try {
       await onEnvelope(packEnvelope(meta, pdf.bytes), meta);
     } catch (err) {
-      setError(err.message);
+      setError(explain(err));
     }
   }
 
@@ -87,7 +90,7 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       {!pdf && (
         <section className="card">
           <label className="file-pick">
-            <span>Choose a PDF or photos</span>
+            <span>{t('form.choose')}</span>
             <input
               type="file"
               multiple
@@ -96,21 +99,19 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
               disabled={!!busy}
             />
           </label>
-          <p className="hint">Pick several files to join them into one document, in the order you select them.</p>
+          <p className="hint">{t('form.joinHint')}</p>
         </section>
       )}
       {pdf && (
         <form className="card" onSubmit={submit}>
           <div className="form-head">
-            <h2>Check the boxes</h2>
+            <h2>{t('form.checkBoxes')}</h2>
             <button type="button" className="secondary" onClick={changeDocument} disabled={!!busy}>
-              Change document
+              {t('form.change')}
             </button>
           </div>
           <p className="hint">
-            {found
-              ? `${found} sensitive fields found. This is a suggestion, not a guarantee: remove wrong boxes with ×, and drag to box anything missed.`
-              : 'No sensitive text found. Photos and scans can’t be checked, so drag to box anything private, or keep Full Blind on.'}
+            {found ? t('form.found', { n: found }) : t('form.noneFound')}
           </p>
           <RegionEditor doc={pdf.doc} pages={Array.from({ length: pdf.doc.numPages }, (_, i) => i + 1)} regions={regions} onChange={setRegions} />
           <PrintSettings settings={settings} onChange={setSettings} />

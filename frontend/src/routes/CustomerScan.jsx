@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { unpackEnvelope } from '../crypto/envelope.js';
+import { pageCount, T, useT } from '../i18n/index.jsx';
 import { deletePacked, listPacked, openPacked } from '../lib/packed.js';
 import { parseQrFragment } from '../lib/qr.js';
 import { explain, sendEnvelope } from '../lib/send.js';
-import DocumentForm from './DocumentForm.jsx';
+import DocumentForm, { preloadDocumentForm } from './LazyDocumentForm.jsx';
 import QrScanner from './QrScanner.jsx';
 import ShopCodeForm from './ShopCodeForm.jsx';
 import ShopConnect from './ShopConnect.jsx';
 
-const packedOn = (job) => new Date(job.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const packedOn = (job) => new Date(job.created_at).toLocaleString(document.documentElement.lang || [], { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function CustomerScan({ pickup = null }) {
+  const t = useT();
   const navigate = useNavigate();
   const [qr, setQr] = useState(() => (pickup ? null : parseQrFragment(window.location.hash)));
   const [session, setSession] = useState(null);
@@ -21,6 +23,7 @@ export default function CustomerScan({ pickup = null }) {
 
   useEffect(() => {
     if (pickup) return;
+    preloadDocumentForm();
     history.replaceState(null, '', '/s');
     listPacked().then(setPacked, () => setPacked([]));
   }, [pickup]);
@@ -30,7 +33,7 @@ export default function CustomerScan({ pickup = null }) {
     try {
       await sendEnvelope({ envelope, meta, qr, session, onStep: setBusy });
     } catch (e) {
-      throw new Error(`Could not send: ${explain(e)}`);
+      throw new Error(t('scan.couldNotSend', { reason: explain(e) }));
     } finally {
       setBusy('');
     }
@@ -46,7 +49,7 @@ export default function CustomerScan({ pickup = null }) {
       await deletePacked(job.id);
       finish();
     } catch (e) {
-      setError(e.message);
+      setError(explain(e));
     }
   }
 
@@ -54,13 +57,13 @@ export default function CustomerScan({ pickup = null }) {
     <main className="customer">
       <header className="brand">
         <h1>ZeroTray</h1>
-        <p>Encrypted on your device. Only the shop’s print app can open it.</p>
+        <p>{t('scan.tagline')}</p>
       </header>
 
       {!qr && (
         <section className="card">
-          <h2>Connect to the shop</h2>
-          <p className="hint">Scan the QR on the shop’s screen, or type the code shown under it.</p>
+          <h2>{t('scan.connect.title')}</h2>
+          <p className="hint">{t('scan.connect.hint')}</p>
           <QrScanner onShop={setQr} />
           <ShopCodeForm onShop={setQr} />
         </section>
@@ -69,18 +72,19 @@ export default function CustomerScan({ pickup = null }) {
       {session && (
         <section className="card">
           <p>
-            Connected to <strong>{qr.shop_name}</strong> · your number is <strong>#{session.counter_tag}</strong>
+            <T k="scan.connected" shop={<strong>{qr.shop_name}</strong>} tag={<strong>#{session.counter_tag}</strong>} />
           </p>
           {packed.map((job) => (
             <button key={job.id} className="primary big" disabled={!!busy} onClick={() => release(job)}>
-              Print packed document{job.pages ? ` · ${job.pages} ${job.pages === 1 ? 'page' : 'pages'} · ${packedOn(job)}` : ''}
+              {t('scan.printPacked')}
+              {job.pages ? ` · ${pageCount(job.pages)} · ${packedOn(job)}` : ''}
             </button>
           ))}
         </section>
       )}
       {session && !pickup && (
         <DocumentForm
-          submitLabel={`Encrypt & Send to ${qr.shop_name}`}
+          submitLabel={t('scan.sendTo', { shop: qr.shop_name })}
           disabled={!!busy}
           onEnvelope={async (envelope, meta) => {
             await send(envelope, meta);

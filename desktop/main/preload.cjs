@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('zerotray', {
   setJobOpen: call('job-open'),
   closedClean: call('closed-clean'),
   setSignedIn: call('signed-in'),
+  setQueue: call('queue'),
+  alertNewJob: call('job-alert'),
   updateReady: call('update:ready'),
   installUpdate: call('update:install'),
   onClosing: listen('closing'),

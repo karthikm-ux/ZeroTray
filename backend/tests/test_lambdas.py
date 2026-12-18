@@ -85,3 +85,22 @@ def test_bad_applications_are_refused(env, monkeypatch):
         assert apply({**SHOP, field: value}) == (400, {"error": f"invalid_{field}"})
     assert zerotray.notifier == []
     assert zerotray.accounts.sent == []
+
+
+def test_an_unexpected_failure_is_logged_and_returns_a_quotable_reference(env, monkeypatch, capsys):
+    zerotray, _, _ = env
+
+    def broken(*_args):
+        raise RuntimeError("DynamoDB is down")
+
+    monkeypatch.setattr(zerotray, "lookup_code", broken)
+    monkeypatch.setattr(lambdas, "_zerotray", zerotray)
+    event = request("GET", "/codes/ABC-123")
+    event["requestContext"]["requestId"] = "Abc123xyz="
+    response = lambdas.api(event, None)
+    assert response["statusCode"] == 500
+    assert json.loads(response["body"]) == {"error": "server_error", "request_id": "Abc123xyz="}
+    assert response["headers"]["X-Request-Id"] == "Abc123xyz="
+    line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert line["result"] == "server_error" and line["request_id"] == "Abc123xyz=" and line["error"] == "RuntimeError"
+    assert "DynamoDB is down" in line["trace"]

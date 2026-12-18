@@ -1,7 +1,7 @@
 {
   "name": "zerotray-desktop",
   "productName": "ZeroTray",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "description": "ZeroTray print terminal for print shops",
   "author": "ZeroTray",
   "private": true,
@@ -12,7 +12,6 @@
     "build": "vite build",
     "test": "vitest run",
     "dist:win": "vite build && electron-builder --win nsis --x64 --publish never",
-    "release:win": "vite build && electron-builder --win nsis --x64 --publish always",
     "e2e": "vite build && node e2e/flow.mjs"
   },
   "dependencies": {
@@ -52,11 +51,11 @@
       "perMachine": false,
       "artifactName": "ZeroTray-Setup-${version}.${ext}"
     },
-    "publish": {
-      "provider": "github",
-      "owner": "karthikm-ux",
-      "repo": "Kaagaz",
-      "releaseType": "release"
-    }
+    "electronLanguages": [
+      "en-US",
+      "en-GB",
+      "hi",
+      "ta"
+    ]
   }
 }

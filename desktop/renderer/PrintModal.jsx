@@ -16,7 +16,9 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
       const found = await window.zerotray.printers();
       setPrinters(found);
       const usable = found.filter((p) => !p.keepsCopies);
-      setPrinter((usable.find((p) => p.name === lastPrinter) ?? usable[0])?.name ?? '');
+      // Prefer the last printer used, then any printer Windows says is ready.
+      const pick = usable.find((p) => p.name === lastPrinter && !p.problem) ?? usable.find((p) => !p.problem) ?? usable.find((p) => p.name === lastPrinter) ?? usable[0];
+      setPrinter(pick?.name ?? '');
     } catch (e) {
       setPrinters([]);
       setError(`Could not check the printers: ${e.message}`);
@@ -25,6 +27,8 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const chosen = printers?.find((p) => p.name === printer);
 
   return (
     <div className="modal-back">
@@ -56,11 +60,18 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
               <option key={p.name} value={p.name} disabled={p.keepsCopies}>
                 {p.displayName}
                 {p.keepsCopies && ' (keeps copies)'}
+                {!p.keepsCopies && p.problem && ` (${p.problem.replace(/^(is|has|needs) /, '')})`}
               </option>
             ))}
           </select>
         </label>
         <p className="hint">PDF, OneNote, XPS and fax printers are hidden.</p>
+        {chosen?.problem && (
+          <p className="error">
+            Windows says {chosen.displayName} {chosen.problem}. Fix it, then click Refresh. A printer that can’t print holds the document in its
+            queue until it is cancelled.
+          </p>
+        )}
         {printers?.some((p) => p.keepsCopies) && (
           <p className="error">
             A printer marked “keeps copies” saves every document. To use it, open its Printer properties in Windows, choose Advanced, turn off “Keep printed documents”, then click Refresh.
