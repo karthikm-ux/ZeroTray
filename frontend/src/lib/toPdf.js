@@ -1,3 +1,4 @@
+import { tr } from '../i18n/index.jsx';
 import { PDFDocument } from 'pdf-lib';
 
 const A4 = [595.28, 841.89];
@@ -11,7 +12,7 @@ async function imageToJpeg(file) {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error(`“${file.name}” is not a PDF or a photo this browser can open`);
+    throw new Error(tr('file.unsupported', { name: file.name }));
   }
   const scale = Math.min(1, MAX_IMAGE_PX / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -42,7 +43,7 @@ async function addPdfPages(out, file) {
   try {
     source = await PDFDocument.load(await file.arrayBuffer());
   } catch {
-    throw new Error(`“${file.name}” is damaged or password-protected`);
+    throw new Error(tr('file.damaged', { name: file.name }));
   }
   const pages = await out.copyPages(source, source.getPageIndices());
   pages.forEach((page) => out.addPage(page));
