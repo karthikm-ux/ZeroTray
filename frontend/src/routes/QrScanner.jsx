@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tr, useT } from '../i18n/index.jsx';
 import { parseScannedQr } from '../lib/qr.js';
 
 const SCAN_EVERY_MS = 120;
@@ -15,14 +16,15 @@ async function openCamera() {
 }
 
 function cameraProblem(e) {
-  if (e.name === 'NotAllowedError') return 'The camera is blocked. Allow it in your browser’s settings, or type the shop code below.';
-  if (e.name === 'NotFoundError') return 'No camera was found. Type the shop code below.';
-  return `The camera could not start (${e.message}). Type the shop code below.`;
+  if (e.name === 'NotAllowedError') return tr('qr.blocked');
+  if (e.name === 'NotFoundError') return tr('qr.noCamera');
+  return tr('qr.cantStart', { reason: e.message });
 }
 
 const stop = (stream) => stream.getTracks().forEach((track) => track.stop());
 
 export default function QrScanner({ onShop }) {
+  const t = useT();
   const videoRef = useRef(null);
   const mounted = useRef(false);
   const [stream, setStream] = useState(null);
@@ -40,7 +42,7 @@ export default function QrScanner({ onShop }) {
     setNotice('');
     setStarting(true);
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('it needs a secure https:// page');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error(tr('qr.needsHttps'));
       const opened = await openCamera();
       if (mounted.current) setStream(opened);
       else stop(opened);
@@ -74,7 +76,7 @@ export default function QrScanner({ onShop }) {
         const found = jsQR(ctx.getImageData(0, 0, size, size).data, size, size, { inversionAttempts: 'dontInvert' });
         const qr = found && parseScannedQr(found.data);
         if (qr) return onShop(qr);
-        if (found?.data) setNotice('That isn’t a ZeroTray shop QR. Point at the code on the shop’s screen.');
+        if (found?.data) setNotice(tr('qr.notOurs'));
       }
       timer = setTimeout(scan, SCAN_EVERY_MS, jsQR);
     };
@@ -91,14 +93,14 @@ export default function QrScanner({ onShop }) {
     <div className="scanner">
       {stream ? (
         <>
-          <video ref={videoRef} playsInline autoPlay muted aria-label="Camera view" />
+          <video ref={videoRef} playsInline autoPlay muted aria-label={t('qr.cameraView')} />
           <button type="button" className="secondary" onClick={() => setStream(null)}>
-            Stop camera
+            {t('qr.stop')}
           </button>
         </>
       ) : (
         <button type="button" className="primary big" disabled={starting} onClick={start}>
-          Scan shop QR
+          {t('qr.scan')}
         </button>
       )}
       {notice && (

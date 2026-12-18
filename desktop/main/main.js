@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, net, protocol, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, net, Notification, protocol, session } from 'electron';
 import electronUpdater from 'electron-updater';
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -14,18 +14,26 @@ const APP_URL = 'zerotray://app/index.html';
 const ICON = join(HERE, '../build/icon.png');
 // A release build carries the live server addresses; shop staff cannot change them. Dev builds keep them editable.
 const LOCKED_ADDRESSES = app.isPackaged && live ? { relay: live.relay, web: live.web } : null;
-const UPDATE_CHECK_MS = 3600 * 1000;
+// Each check downloads only latest.yml (under 1 KB), so checking often costs nothing and updates arrive quickly.
+const UPDATE_CHECK_MS = 5 * 60 * 1000;
+const UPDATE_FOCUS_GAP_MS = 60 * 1000;
 const UPDATE_LOG_MAX_BYTES = 1024 * 1024;
 const PAPERS = ['A4', 'A3', 'Letter', 'Legal'];
 const TITLE = /^ZeroTray-[0-9a-f]{8}$/;
+const COUNTER_TAG = /^[0-9A-Z]{1,8}$/;
+const APP_ID = 'in.zerotray.terminal';
 
 app.commandLine.appendSwitch('disable-http-cache');
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+// The new-job chime must play even if nobody has clicked in the window since it opened.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.setAppUserModelId(APP_ID);
 protocol.registerSchemesAsPrivileged([{ scheme: 'zerotray', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 let win;
 let jobOpen = false;
 let signedIn = false;
+let queued = 0;
 let updateReady = null;
 const watches = new Map();
 
@@ -70,6 +78,7 @@ function createWindow() {
     jobOpen = false;
     if (!win.isDestroyed()) win.loadURL(APP_URL);
   });
+  win.on('focus', () => win.flashFrame(false));
   win.on('close', (e) => {
     if (!jobOpen) return;
     e.preventDefault();
@@ -115,6 +124,7 @@ async function printPages({ title, printer, copies, color, duplex, paper }) {
 async function finishPrint(title) {
   const result = await (watches.get(title)?.finish() ?? 'clean');
   watches.delete(title);
+  installIfIdle();
   return result;
 }
 
@@ -132,10 +142,28 @@ function updateLogger() {
   return { info: write('INFO'), warn: write('WARN'), error: write('ERROR'), debug: () => {} };
 }
 
-// Installs a downloaded update at once, but only when nobody is signed in: no QR keys, queue or job can be lost then.
+// True while a job could be lost or left half done by a restart: a job is open, customers are waiting in the queue,
+// or a sent print is still being watched so its leftover Windows print files can be wiped.
+const busy = () => jobOpen || queued > 0 || watches.size > 0;
+
+// Installs a downloaded update at once, but only when nobody is signed in and nothing is busy.
 // A signed-in shop gets it when it signs out or quits (autoInstallOnAppQuit), or at the next start.
 function installIfIdle() {
-  if (updateReady && !signedIn && !jobOpen) electronUpdater.autoUpdater.quitAndInstall(true, true);
+  if (updateReady && !signedIn && !busy()) electronUpdater.autoUpdater.quitAndInstall(true, true);
+}
+
+// Gets the shopkeeper's attention without showing anything from the document: only the job number and page count.
+function alertNewJob({ counter_tag: tag, pages }) {
+  if (!COUNTER_TAG.test(String(tag)) || !Number.isInteger(pages) || pages < 1 || pages > 50) return;
+  if (!win.isFocused()) win.flashFrame(true);
+  if (!Notification.isSupported()) return;
+  const note = new Notification({ title: `New print job #${tag}`, body: `${pages} ${pages === 1 ? 'page' : 'pages'}. Waiting for you to accept.`, silent: true });
+  note.on('click', () => {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  note.show();
 }
 
 function startUpdates() {
@@ -150,9 +178,18 @@ function startUpdates() {
     installIfIdle();
   });
   autoUpdater.on('error', (e) => console.error('update check failed:', e.message));
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  let lastCheck = 0;
+  const check = () => {
+    if (updateReady) return;
+    lastCheck = Date.now();
+    autoUpdater.checkForUpdates().catch(() => {});
+  };
   check();
   setInterval(check, UPDATE_CHECK_MS);
+  // Someone returning to the app also checks, so a release shows up without waiting for the next interval.
+  app.on('browser-window-focus', () => {
+    if (Date.now() - lastCheck >= UPDATE_FOCUS_GAP_MS) check();
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -178,7 +215,13 @@ if (!app.requestSingleInstanceLock()) {
     handle('print:finish', finishPrint);
     handle('job-open', (open) => {
       jobOpen = Boolean(open);
+      installIfIdle();
     });
+    handle('queue', (count) => {
+      queued = Number.isInteger(count) && count > 0 ? count : 0;
+      installIfIdle();
+    });
+    handle('job-alert', alertNewJob);
     handle('closed-clean', () => win.destroy());
     handle('signed-in', (value) => {
       signedIn = Boolean(value);
@@ -186,7 +229,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     handle('update:ready', () => updateReady);
     handle('update:install', () => {
-      if (updateReady && !jobOpen) electronUpdater.autoUpdater.quitAndInstall(true, true);
+      if (updateReady && !busy()) electronUpdater.autoUpdater.quitAndInstall(true, true);
     });
     createWindow();
     startUpdates();

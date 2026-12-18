@@ -1,24 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useT } from '../i18n/index.jsx';
 import { customerApi } from '../lib/api.js';
 import { forgetSession, loadSession } from '../lib/send.js';
 
-const LABELS = {
-  CREATED: 'Waiting for your upload…',
-  HANDED_OFF: 'Waiting for the shop. Read out your number.',
-  CLAIMED: 'Shop accepted. Their screen hides your document the way you chose…',
-  FETCHED: 'Printing. The relay’s copy is already deleted.',
-  SHREDDED: 'Shredded. The relay and the shop’s app have deleted it.',
-  REJECTED: 'The shop declined this job. It has been deleted.',
-  CANCELLED: 'Cancelled and deleted.',
-  EXPIRED: 'Timed out and deleted.',
-  FAILED_KEY_LOST: 'The shop’s screen restarted, so its key is gone and it can’t open your file. It has been deleted.',
-};
+const STATES = ['CREATED', 'HANDED_OFF', 'CLAIMED', 'FETCHED', 'SHREDDED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const RETRYABLE = ['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const TERMINAL = ['SHREDDED', ...RETRYABLE];
 const HOME_AFTER_MS = 2500;
 
 export default function CustomerStatus() {
+  const t = useT();
   const { sid } = useParams();
   const [local] = useState(() => loadSession(sid));
   const [status, setStatus] = useState(null);
@@ -61,7 +53,7 @@ export default function CustomerStatus() {
     try {
       setStatus(await customerApi.shred(sid, local.token).then((r) => ({ ...status, ...r })));
     } catch (e) {
-      setError(`Shred failed: ${e.message}. Try again.`);
+      setError(t('status.shredFailed', { reason: e.message }));
     }
   }
 
@@ -71,14 +63,14 @@ export default function CustomerStatus() {
   useEffect(() => {
     if (!goingHome) return undefined;
     forgetSession(sid);
-    const t = setTimeout(() => navigate('/send', { replace: true }), HOME_AFTER_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => navigate('/send', { replace: true }), HOME_AFTER_MS);
+    return () => clearTimeout(timer);
   }, [goingHome, sid, navigate]);
 
   if (!local) {
     return (
       <main className="customer">
-        <section className="card">This print session isn’t on this phone. Scan the QR on the shop’s screen to start a new one.</section>
+        <section className="card">{t('status.notHere')}</section>
       </main>
     );
   }
@@ -87,21 +79,21 @@ export default function CustomerStatus() {
   return (
     <main className="customer status">
       <section className="card center">
-        <p className="hint">{local.shop_name} · pairing {local.pairing_tag}</p>
+        <p className="hint">{t('status.pairing', { shop: local.shop_name, tag: local.pairing_tag })}</p>
         {!TERMINAL.includes(st) && <div className="counter-tag">#{local.counter_tag}</div>}
-        <p className={`state state-${st}`}>{LABELS[st] ?? 'Checking…'}</p>
+        <p className={`state state-${st}`}>{STATES.includes(st) ? t(`status.${st}`) : t('status.checking')}</p>
         {left !== null && !TERMINAL.includes(st) && (
           <p className="hint">
-            Auto-delete in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+            {t('status.autoDelete', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}
           </p>
         )}
         {!TERMINAL.includes(st) && (
           <button className="danger big" onClick={shredNow}>
-            Shred Now
+            {t('status.shredNow')}
           </button>
         )}
-        {goingHome && <p className="hint">Returning to the start…</p>}
-        {RETRYABLE.includes(st) && !goingHome && <p className="hint">To try again, scan the new QR code on the shop’s screen.</p>}
+        {goingHome && <p className="hint">{t('status.returning')}</p>}
+        {RETRYABLE.includes(st) && !goingHome && <p className="hint">{t('status.retry')}</p>}
         {error && <p className="error">{error}</p>}
       </section>
     </main>

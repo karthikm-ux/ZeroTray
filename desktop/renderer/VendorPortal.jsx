@@ -4,12 +4,20 @@ import { exportRawPublicKey, generateEphemeralECDH, keyFingerprint } from '../..
 import { setRelay } from '../../frontend/src/lib/api.js';
 import { b64url } from '../../frontend/src/lib/b64.js';
 import { qrUrl } from '../../frontend/src/lib/qr.js';
-import { authToken, login, NewPasswordNeeded } from './lib/auth.js';
+import { authToken, confirmPasswordReset, login, NewPasswordNeeded, requestPasswordReset } from './lib/auth.js';
+import { chime } from './lib/chime.js';
+import { explain } from './lib/messages.js';
 import { QrKeys } from './lib/qrKeys.js';
 import { vendorApi } from './lib/vendorApi.js';
 import VendorSession from './VendorSession.jsx';
 
-const POLL_MS = 2500;
+// Checks for jobs every 2.5 s while customers are active, and every 10 s when the shop is quiet, which cuts the
+// relay's requests about four-fold for a shop that keeps the app open all day.
+const POLL_FAST_MS = 2500;
+const POLL_IDLE_MS = 10_000;
+const FAST_FOR_MS = 3 * 60 * 1000;
+const PASSWORD_HINT = 'At least 12 characters, with a capital letter, a small letter, a number and a symbol.';
+const cleanError = (err) => err.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 const SPOOL_RESULTS = {
   clean: 'left nothing in the Windows print queue.',
   wiped: 'printed, and its leftover Windows print files were erased.',
@@ -19,7 +27,90 @@ const SPOOL_RESULTS = {
   unsupported: 'was sent. Print queue cleanup works only on Windows.',
 };
 
+function ResetPassword({ initialEmail, onBack }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (e, action) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await action();
+    } catch (err) {
+      setError(cleanError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!sent) {
+    return (
+      <form className="card vendor-setup" onSubmit={(e) => run(e, async () => (await requestPasswordReset(email), setSent(true)))}>
+        <h2>Reset your password</h2>
+        <p className="hint">Enter the email address your shop signed up with. We’ll email you a 6-digit code.</p>
+        <label>
+          Email
+          <input required type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <button className="primary" type="submit" disabled={busy}>
+          {busy ? 'Sending…' : 'Email me a code'}
+        </button>
+        <button type="button" className="link" onClick={() => onBack('')}>
+          Back to sign in
+        </button>
+        {error && <p className="error">{error}</p>}
+      </form>
+    );
+  }
+  return (
+    <form
+      className="card vendor-setup"
+      onSubmit={(e) =>
+        run(e, async () => {
+          if (password !== again) throw new Error('The two passwords don’t match.');
+          await confirmPasswordReset(email, code, password);
+          onBack('Password changed. Sign in with your new password.');
+        })
+      }
+    >
+      <h2>Reset your password</h2>
+      <p className="hint">
+        If {email} has a ZeroTray shop, a code is on its way from no-reply@verificationemail.com. Check spam if it doesn’t arrive in a few minutes.
+      </p>
+      <label>
+        Code from the email
+        <input required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
+      </label>
+      <label>
+        New password
+        <input required type="password" autoComplete="new-password" minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <span className="hint">{PASSWORD_HINT}</span>
+      </label>
+      <label>
+        New password again
+        <input required type="password" autoComplete="new-password" minLength={12} value={again} onChange={(e) => setAgain(e.target.value)} />
+      </label>
+      <button className="primary" type="submit" disabled={busy}>
+        {busy ? 'Saving…' : 'Set new password'}
+      </button>
+      <button type="button" className="link" disabled={busy} onClick={(e) => run(e, () => requestPasswordReset(email))}>
+        Send a new code
+      </button>
+      <button type="button" className="link" onClick={() => onBack('')}>
+        Back to sign in
+      </button>
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}
+
 function Login({ settings, onSettings, onDone }) {
+  const [resetting, setResetting] = useState(false);
+  const [notice, setNotice] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -27,12 +118,26 @@ function Login({ settings, onSettings, onDone }) {
   const [relay, setRelayText] = useState(settings.relay);
   const [web, setWeb] = useState(settings.web);
   const [error, setError] = useState('');
+  if (resetting) {
+    return (
+      <ResetPassword
+        initialEmail={username.includes('@') ? username.trim() : ''}
+        onBack={(message) => {
+          setResetting(false);
+          setNotice(message);
+          setError('');
+          setPassword('');
+        }}
+      />
+    );
+  }
   return (
     <form
       className="card vendor-setup"
       onSubmit={async (e) => {
         e.preventDefault();
         setError('');
+        setNotice('');
         try {
           const saved = await window.zerotray.saveSettings({ relay, web });
           onSettings(saved);
@@ -41,7 +146,7 @@ function Login({ settings, onSettings, onDone }) {
           onDone();
         } catch (err) {
           if (err instanceof NewPasswordNeeded) setMustChange(true);
-          setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+          setError(cleanError(err));
         }
       }}
     >
@@ -60,7 +165,7 @@ function Login({ settings, onSettings, onDone }) {
         <label>
           New password
           <input required type="password" autoComplete="new-password" minLength={12} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-          <span className="hint">At least 12 characters, with a capital letter, a small letter, a number and a symbol.</span>
+          <span className="hint">{PASSWORD_HINT}</span>
         </label>
       )}
       {settings.connectionEditable && (
@@ -79,6 +184,14 @@ function Login({ settings, onSettings, onDone }) {
       <button className="primary" type="submit">
         Sign in
       </button>
+      <button type="button" className="link" onClick={() => setResetting(true)}>
+        Forgot password?
+      </button>
+      {notice && (
+        <p className="hint" role="status">
+          {notice}
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
     </form>
   );
@@ -115,7 +228,10 @@ export default function VendorPortal({ initialSettings }) {
   const [jobs, setJobs] = useState([]);
   const [claim, setClaim] = useState(null);
   const [error, setError] = useState('');
+  const [offline, setOffline] = useState('');
   const keys = useRef(new QrKeys());
+  const seen = useRef(new Set());
+  const activeUntil = useRef(0);
   const rotating = useRef(false);
   const started = useRef(false);
 
@@ -133,7 +249,7 @@ export default function VendorPortal({ initialSettings }) {
       setError('');
     } catch (e) {
       if (e.status === 401) setSignedIn(false);
-      setError(`Could not open a QR session: ${e.message}`);
+      setError(`Could not show a new QR code. ${explain(e)}`);
     } finally {
       rotating.current = false;
     }
@@ -148,6 +264,22 @@ export default function VendorPortal({ initialSettings }) {
     window.zerotray.setSignedIn(signedIn);
   }, [signedIn]);
 
+  // Tells the app how many customers are waiting, so an update never restarts it while the queue has jobs.
+  useEffect(() => {
+    window.zerotray.setQueue(signedIn ? jobs.length : 0);
+  }, [signedIn, jobs.length]);
+
+  // Signing out wipes the QR keys, so the next sign-in must start a fresh QR instead of showing the old one.
+  useEffect(() => {
+    if (signedIn) return;
+    started.current = false;
+    seen.current.clear();
+    activeUntil.current = 0;
+    setJobs([]);
+    setQr(null);
+    setOffline('');
+  }, [signedIn]);
+
   useEffect(() => {
     if (!signedIn || started.current) return;
     started.current = true;
@@ -159,15 +291,29 @@ export default function VendorPortal({ initialSettings }) {
     let stopped = false;
     let timer;
     const tick = async () => {
+      let refreshAt = Infinity;
       try {
         const r = await vendorApi.jobs();
         setJobs(r.jobs);
+        setOffline('');
         keys.current.prune(new Set(r.jobs.map((j) => j.shop_session_id)));
-        if (!r.qr || r.qr.status !== 'ACTIVE' || r.qr.expires_at * 1000 - Date.now() < 3000) await rotate(false);
+        const fresh = r.jobs.filter((j) => !seen.current.has(j.session_id));
+        fresh.forEach((j) => seen.current.add(j.session_id));
+        if (fresh.length) {
+          chime();
+          fresh.forEach((j) => window.zerotray.alertNewJob({ counter_tag: j.counter_tag, pages: j.pages }));
+        }
+        const qrUsed = r.qr && r.qr.status !== 'ACTIVE';
+        // A scanned QR means a customer is preparing a job: check often until things are quiet again.
+        if (r.jobs.length || qrUsed) activeUntil.current = Date.now() + FAST_FOR_MS;
+        if (!r.qr || qrUsed || r.qr.expires_at * 1000 - Date.now() < 3000) await rotate(false);
+        else refreshAt = r.qr.expires_at * 1000 - 3000;
       } catch (e) {
         if (e.status === 401) setSignedIn(false);
+        setOffline(explain(e));
       }
-      if (!stopped) timer = setTimeout(tick, POLL_MS);
+      const pace = Date.now() < activeUntil.current ? POLL_FAST_MS : POLL_IDLE_MS;
+      if (!stopped) timer = setTimeout(tick, Math.max(1000, Math.min(pace, refreshAt - Date.now())));
     };
     tick();
     return () => {
@@ -187,7 +333,7 @@ export default function VendorPortal({ initialSettings }) {
       const c = await vendorApi.claim(job.session_id);
       setClaim({ ...c, key });
     } catch (e) {
-      setError(e.message === 'bad_state' ? 'That job was already taken, cancelled or shredded.' : e.message);
+      setError(explain(e));
     }
   }
 
@@ -197,7 +343,7 @@ export default function VendorPortal({ initialSettings }) {
       keys.current.delete(job.shop_session_id);
       setJobs((js) => js.filter((j) => j.session_id !== job.session_id));
     } catch (e) {
-      setError(e.message);
+      setError(explain(e));
     }
   }
 
@@ -233,13 +379,14 @@ export default function VendorPortal({ initialSettings }) {
       <header className="vendor-bar">
         <strong>ZeroTray · {qr?.shop_name ?? '…'}</strong>
         <span className="app-version">v{settings.version}</span>
-        <span className={qr ? 'online' : 'offline'}>{qr ? 'ONLINE — READY FOR JOBS' : 'CONNECTING'}</span>
-        {update && !claim && (
+        <span className={qr && !offline ? 'online' : 'offline'}>{offline ? 'OFFLINE — RETRYING' : qr ? 'ONLINE — READY FOR JOBS' : 'CONNECTING'}</span>
+        {update && !claim && jobs.length === 0 && (
           <button className="update" onClick={() => window.zerotray.installUpdate()}>
             Restart to update to {update}
           </button>
         )}
-        {update && !claim && <span className="hint">Installs by itself when you sign out or close ZeroTray.</span>}
+        {update && (claim || jobs.length > 0) && <span className="hint">Update {update} waits until no jobs are open or waiting.</span>}
+        {update && !claim && jobs.length === 0 && <span className="hint">Installs by itself when you sign out or close ZeroTray.</span>}
         {!claim && (
           <button
             className="link"
@@ -253,6 +400,7 @@ export default function VendorPortal({ initialSettings }) {
           </button>
         )}
       </header>
+      {offline && <p className="error">{offline}</p>}
       {error && <p className="error">{error}</p>}
       {notice && (
         <p className="hint" role="status">
