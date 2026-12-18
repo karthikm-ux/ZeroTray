@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { zero } from '../crypto/zfpv.js';
 import { useT } from '../i18n/index.jsx';
 import { packJob, packedFile, storageMayVanish } from '../lib/packed.js';
-import DocumentForm from './DocumentForm.jsx';
+import DocumentForm from './LazyDocumentForm.jsx';
 
 function SaveBackup({ job, secret, vanishes }) {
   const t = useT();

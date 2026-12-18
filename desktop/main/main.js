@@ -96,14 +96,18 @@ function handle(channel, action) {
   });
 }
 
-const listPrinters = async () => physicalPrinters(await win.webContents.getPrintersAsync());
+// Development builds only: the end-to-end test uses fake printers that Windows' own printer list doesn't know, so it
+// asks for the generic printer handling. A released app always uses the real platform.
+const PRINT_PLATFORM = !app.isPackaged && process.env.ZEROTRAY_FAKE_PRINTERS === '1' ? 'test' : process.platform;
+
+const listPrinters = async () => physicalPrinters(await win.webContents.getPrintersAsync(), PRINT_PLATFORM);
 
 async function printPages({ title, printer, copies, color, duplex, paper }) {
   if (!TITLE.test(title) || !PAPERS.includes(paper) || !Number.isInteger(copies) || copies < 1 || copies > 20) throw new Error('invalid print request');
   const target = (await listPrinters()).find((p) => p.name === printer);
   if (!target) throw new Error('That printer is not available, or is not a real printer');
   if (target.keepsCopies) throw new Error('Windows is set to keep a copy of everything this printer prints. Turn off “Keep printed documents” first');
-  if (!watches.has(title)) watches.set(title, new SpoolWatch(title));
+  if (!watches.has(title)) watches.set(title, new SpoolWatch(title, { platform: PRINT_PLATFORM }));
   watches.get(title).sending(printer);
   const options = {
     silent: true,

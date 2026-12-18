@@ -16,6 +16,10 @@ export function explain(e) {
   if (CODES[e?.message]) return CODES[e.message];
   if (e?.status === 401) return 'Your sign-in has expired. Sign in again.';
   if (e?.status === 429) return CODES['Too Many Requests'];
-  if (e?.status >= 500) return 'ZeroTray’s server had a problem. Trying again…';
+  if (e?.status >= 500) {
+    // The relay logs every failure under this reference, so the ZeroTray team can find exactly what went wrong.
+    const ref = e.body?.request_id ? ` If it keeps happening, tell the ZeroTray team this reference: ${e.body.request_id}` : '';
+    return `ZeroTray’s server had a problem. Trying again…${ref}`;
+  }
   return e?.message || 'Something went wrong. Try again.';
 }

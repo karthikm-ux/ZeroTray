@@ -12,6 +12,7 @@ const FIELDS = [
 ];
 
 function explain(e) {
+  if (e instanceof TypeError) return tr('err.network');
   const field = FIELDS.find((f) => e.message === `invalid_${f.name}`);
   if (field) return tr('register.checkField', { field: tr(`register.${field.name}`).toLowerCase() });
   if (e.message === 'signup_limit') return tr('register.limit');
@@ -60,7 +61,9 @@ export default function VendorRegister() {
               <input required name={name} {...input} />
             </label>
           ))}
-          <p className="hint">{t('register.privacy')}</p>
+          <p className="hint">
+            {t('register.privacy')} <Link to="/privacy">{t('legal.privacyLink')}</Link> · <Link to="/terms">{t('legal.termsLink')}</Link>
+          </p>
           <button className="primary big" disabled={busy}>
             {busy ? t('register.creating') : t('register.create')}
           </button>

@@ -87,3 +87,73 @@ test('password reset needs the live service', async () => {
   server({ cognito: null }, reply(200, {}));
   await expect(requestPasswordReset('a@b.co')).rejects.toThrow('only with the live ZeroTray service');
 });
+
+// Fakes Cognito: answers each action with what `answers` gives for it (a function of the request, or a reply).
+function cognitoFake(answers) {
+  const fetch = vi.fn(async (url, options) => {
+    if (url.endsWith('/config')) return reply(200, aws);
+    const action = target([url, options]);
+    const answer = answers[action];
+    return typeof answer === 'function' ? answer(JSON.parse(options.body)) : answer;
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+const signedIn = { AuthenticationResult: { IdToken: 'id-1', RefreshToken: 'refresh-1', ExpiresIn: 3600 } };
+
+test('the 1-hour sign-in renews itself before it runs out, keeping the newest refresh token', async () => {
+  vi.useFakeTimers({ now: 0, toFake: ['Date'] });
+  let n = 1;
+  const fetch = cognitoFake({
+    InitiateAuth: reply(200, signedIn),
+    GetTokensFromRefreshToken: (body) => reply(200, { AuthenticationResult: { IdToken: `id-${++n}`, RefreshToken: `refresh-${n}`, ExpiresIn: 3600, seen: body.RefreshToken } }),
+  });
+  await login('shop', 'secret');
+  expect(await authToken.fresh()).toBe('id-1');
+  vi.setSystemTime(54 * 60 * 1000);
+  expect(await authToken.fresh()).toBe('id-1');
+  vi.setSystemTime(56 * 60 * 1000);
+  const [a, b] = await Promise.all([authToken.fresh(), authToken.fresh()]);
+  expect([a, b]).toEqual(['id-2', 'id-2']);
+  vi.setSystemTime(112 * 60 * 1000);
+  expect(await authToken.fresh()).toBe('id-3');
+  const renewals = fetch.mock.calls.filter((c) => c[1]?.headers?.['X-Amz-Target']?.endsWith('GetTokensFromRefreshToken'));
+  expect(renewals.map((c) => JSON.parse(c[1].body).RefreshToken)).toEqual(['refresh-1', 'refresh-2']);
+  vi.useRealTimers();
+});
+
+test('a revoked or blocked sign-in signs the shop out', async () => {
+  cognitoFake({ InitiateAuth: reply(200, signedIn), GetTokensFromRefreshToken: reply(400, { __type: 'NotAuthorizedException', message: 'Refresh Token has been revoked' }) });
+  await login('shop', 'secret');
+  await expect(authToken.fresh(true)).rejects.toMatchObject({ status: 401, message: 'Your sign-in has ended. Sign in again.' });
+  expect(authToken.get()).toBe(null);
+  cognitoFake({ InitiateAuth: reply(200, signedIn), GetTokensFromRefreshToken: reply(400, { __type: 'NotAuthorizedException', message: 'User is disabled.' }) });
+  await login('shop', 'secret');
+  await expect(authToken.fresh(true)).rejects.toThrow('has been blocked');
+});
+
+test('being briefly offline does not sign the shop out while its token is still good', async () => {
+  vi.useFakeTimers({ now: 0, toFake: ['Date'] });
+  cognitoFake({ InitiateAuth: reply(200, signedIn) });
+  await login('shop', 'secret');
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    throw new TypeError('Failed to fetch');
+  }));
+  vi.setSystemTime(57 * 60 * 1000);
+  expect(await authToken.fresh()).toBe('id-1');
+  vi.setSystemTime(61 * 60 * 1000);
+  await expect(authToken.fresh()).rejects.toThrow(TypeError);
+  expect(authToken.get()).toBe('id-1');
+  vi.useRealTimers();
+});
+
+test('signing out revokes the refresh token at Cognito', async () => {
+  const fetch = cognitoFake({ InitiateAuth: reply(200, signedIn), RevokeToken: reply(200, {}) });
+  await login('shop', 'secret');
+  authToken.clear();
+  expect(authToken.get()).toBe(null);
+  const revoke = fetch.mock.calls.find((c) => c[1]?.headers?.['X-Amz-Target']?.endsWith('RevokeToken'));
+  expect(JSON.parse(revoke[1].body)).toEqual({ ClientId: 'client123', Token: 'refresh-1' });
+  await expect(authToken.fresh()).rejects.toMatchObject({ status: 401 });
+});

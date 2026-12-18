@@ -1,23 +1,101 @@
-.landing { --landing-brand: #0369a1; --landing-muted: #475569; font-size: 1.05rem; line-height: 1.6; background: #f1f5f9; min-height: 100vh; }
-.landing .wrap { max-width: 1040px; margin-inline: auto; padding-inline: 1.25rem; }
-.landing header { display: flex; justify-content: space-between; align-items: center; padding-block: 1.25rem; }
-.landing header strong { font-size: 1.3rem; }
-.landing a:not(.button) { color: var(--landing-brand); }
-.landing h1 { font-size: clamp(2.1rem, 6vw, 3.6rem); line-height: 1.08; letter-spacing: -0.03em; max-width: 17ch; margin: 0 0 1rem; text-wrap: balance; }
-.landing h2 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 0.8rem; }
-.landing h3 { margin: 0 0 0.3rem; font-size: 1.1rem; }
-.landing p { margin: 0 0 1rem; max-width: 62ch; color: var(--landing-muted); }
-.landing .hero { padding-block: 2.5rem 3.5rem; }
-.landing .hero > p:first-of-type { font-size: 1.2rem; }
-.landing .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-block: 1.4rem 1rem; }
-.landing .button { padding: 0.85rem 1.4rem; border: 1px solid var(--landing-brand); }
-.landing .button.primary { background: var(--landing-brand); }
-.landing .button.outline { color: var(--landing-brand); background: #fff; }
-.landing a:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
-.landing .band { background: #fff; border-block: 1px solid #dbe3ec; padding-block: 2.8rem; }
-.landing .plain { padding-block: 2.8rem; }
+.landing { font-size: 1.05rem; line-height: 1.6; }
+body:has(.landing) { background: var(--hero-gradient) no-repeat, var(--bg); }
+.landing .wrap { max-width: 1120px; margin-inline: auto; padding-inline: 1.25rem; }
+.landing > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 0.6rem 1rem; }
+.landing > header strong { font-family: var(--font-display); font-size: 1.45rem; font-weight: 700; font-variation-settings: 'wdth' 82; letter-spacing: -0.02em; }
+.landing a:not(.button) { color: var(--accent-primary); text-underline-offset: 0.18em; }
+.landing h1 { font-size: clamp(2.3rem, 6.4vw, 4.1rem); font-weight: 700; font-variation-settings: 'wdth' 84; line-height: 1.02; letter-spacing: -0.035em; max-width: 14ch; margin: 0 0 1.1rem; text-wrap: balance; }
+.landing h2 { font-size: clamp(1.5rem, 3vw, 1.9rem); margin: 0 0 0.8rem; }
+.landing h3 { margin: 0 0 0.3rem; font-size: 1.15rem; }
+.landing p { margin: 0 0 1rem; max-width: 60ch; color: var(--muted); }
+.landing .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-block: 1.5rem 1rem; }
+.landing .actions .button { padding: 0.85rem 1.4rem; }
+
+/* Hero: the words on the left, an example counter ticket on the right. */
+.landing .hero { display: grid; gap: 2.5rem; align-items: center; padding-block: 2rem 4rem; }
+.landing .lede { font-size: 1.2rem; color: var(--ink); }
+@media (min-width: 880px) {
+  .landing .hero { grid-template-columns: 1.35fr 1fr; padding-block: 3.5rem 5.5rem; }
+}
+
+.ticket-demo { margin: 0; justify-self: center; width: min(100%, 22rem); }
+.ticket-demo figcaption { margin-top: 0.8rem; text-align: center; font-size: 0.9rem; color: var(--muted); }
+.ticket {
+  --notch: 64%;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2.6rem;
+  padding: 2rem 1.4rem 1.7rem;
+  border-radius: var(--radius-panel);
+  background: var(--bg-glass);
+  border: 1px solid var(--line-glass);
+  box-shadow: var(--shadow-panel);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  /* Ticket notches on both sides, level with the tear line. */
+  -webkit-mask: radial-gradient(circle 13px at 0 var(--notch), #0000 97%, #000), radial-gradient(circle 13px at 100% var(--notch), #0000 97%, #000);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle 13px at 0 var(--notch), #0000 97%, #000), radial-gradient(circle 13px at 100% var(--notch), #0000 97%, #000);
+  mask-composite: intersect;
+}
+.ticket::before { content: ''; position: absolute; left: 1.1rem; right: 1.1rem; top: var(--notch); border-top: 2px dashed var(--line); }
+.ticket-number {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 7rem;
+  font-weight: 750;
+  font-variation-settings: 'wdth' 78;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: var(--ink);
+  animation: number-gone 600ms ease 4s both;
+}
+/* Once shredded, a cut goes through the number. */
+.ticket-number::after {
+  content: '';
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  top: 52%;
+  height: 0.1em;
+  border-radius: 99px;
+  background: var(--redact);
+  transform-origin: left;
+  animation: cut 450ms cubic-bezier(0.6, 0, 0.3, 1) 3.6s both;
+}
+@keyframes cut { from { transform: scaleX(0); } }
+@keyframes number-gone { to { color: var(--muted); } }
+
+/* The track plays through once: each step fills in turn. */
+.ticket .track li::before { animation: dot-fill 260ms ease both; }
+.ticket .track li { animation: label-on 260ms ease both; }
+.ticket .track li + li::after { transform-origin: left; animation: line-fill 500ms ease both; }
+.ticket .track li:nth-child(1), .ticket .track li:nth-child(1)::before { animation-delay: 0.7s; }
+.ticket .track li:nth-child(2)::after { animation-delay: 0.9s; }
+.ticket .track li:nth-child(2), .ticket .track li:nth-child(2)::before { animation-delay: 1.4s; }
+.ticket .track li:nth-child(3)::after { animation-delay: 1.8s; }
+.ticket .track li:nth-child(3), .ticket .track li:nth-child(3)::before { animation-delay: 2.3s; }
+.ticket .track li:nth-child(4)::after { animation-delay: 2.7s; }
+.ticket .track li:nth-child(4), .ticket .track li:nth-child(4)::before { animation-delay: 3.2s; }
+@keyframes dot-fill { from { background: var(--bg-surface); border-color: var(--line); } }
+@keyframes label-on { from { color: var(--muted); } }
+@keyframes line-fill { from { transform: scaleX(0); } }
+
+/* How it works: a real sequence, so the steps are numbered. */
+.landing .band { background: var(--bg-surface); border-block: 1px solid var(--line); padding-block: 3.2rem; }
+.landing .plain { padding-block: 3.2rem; }
 .landing .two, .landing .steps { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 .landing .steps { list-style: none; counter-reset: step; padding: 0; margin: 0; }
-.landing .steps li { counter-increment: step; border-top: 2px solid #0f172a; padding-top: 0.8rem; }
-.landing .steps li::before { content: counter(step); font-weight: 750; color: var(--landing-brand); }
-.landing footer { padding-block: 2rem 3rem; font-size: 0.95rem; }
+.landing .steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: 0.9rem; }
+.landing .steps li::before { content: counter(step); display: block; margin-bottom: 0.4rem; font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; line-height: 1; color: var(--accent-primary); }
+.landing .plain section > a { font-weight: 650; }
+
+/* For print shops: the one dark band, like the winter night outside the shop. */
+.landing .band.night { background: var(--bg-night); border: 0; color: var(--ink-on-night); }
+.landing .night p { color: var(--muted-on-night); }
+.landing .night .button.outline { background: transparent; color: var(--ink-on-night); border-color: var(--muted-on-night); }
+.landing .night :focus-visible { outline-color: var(--cta); }
+
+.landing footer { padding-block: 2rem 1rem; font-size: 0.95rem; }
+.landing footer p { max-width: 72ch; }

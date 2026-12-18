@@ -1,7 +1,16 @@
 import { call, id } from '../../../frontend/src/lib/api.js';
-import { authToken } from './auth.js';
+import { authToken, SignedOut } from './auth.js';
 
-const vendorCall = (method, path, options) => call(method, path, { ...options, bearer: authToken.get() });
+// Sends the current sign-in, renewed in the background when due. If the relay still says 401 (for example the
+// token was revoked early), renew once and retry; if that fails too, SignedOut (status 401) signs the shop out.
+async function vendorCall(method, path, options) {
+  try {
+    return await call(method, path, { ...options, bearer: await authToken.fresh() });
+  } catch (e) {
+    if (e.status !== 401 || e instanceof SignedOut || !authToken.get()) throw e;
+    return call(method, path, { ...options, bearer: await authToken.fresh(true) });
+  }
+}
 
 export const vendorApi = {
   openQr: (vendorPub, reset) => vendorCall('POST', '/vendor/sessions', { body: { vendor_pub: vendorPub, reset } }),

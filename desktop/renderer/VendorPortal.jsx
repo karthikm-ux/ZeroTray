@@ -4,7 +4,7 @@ import { exportRawPublicKey, generateEphemeralECDH, keyFingerprint } from '../..
 import { setRelay } from '../../frontend/src/lib/api.js';
 import { b64url } from '../../frontend/src/lib/b64.js';
 import { qrUrl } from '../../frontend/src/lib/qr.js';
-import { authToken, confirmPasswordReset, login, NewPasswordNeeded, requestPasswordReset } from './lib/auth.js';
+import { authToken, confirmPasswordReset, login, NewPasswordNeeded, requestPasswordReset, SignedOut } from './lib/auth.js';
 import { chime } from './lib/chime.js';
 import { explain } from './lib/messages.js';
 import { QrKeys } from './lib/qrKeys.js';
@@ -108,9 +108,9 @@ function ResetPassword({ initialEmail, onBack }) {
   );
 }
 
-function Login({ settings, onSettings, onDone }) {
+function Login({ notice: initialNotice = '', settings, onSettings, onDone }) {
   const [resetting, setResetting] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(initialNotice);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -229,11 +229,20 @@ export default function VendorPortal({ initialSettings }) {
   const [claim, setClaim] = useState(null);
   const [error, setError] = useState('');
   const [offline, setOffline] = useState('');
+  // Why the shop was signed out without asking (sign-in ended or blocked), shown on the sign-in screen.
+  const [signedOutBecause, setSignedOutBecause] = useState('');
+  // The job being accepted or rejected right now, so a double click doesn't send the request twice.
+  const [acting, setActing] = useState(null);
   const keys = useRef(new QrKeys());
   const seen = useRef(new Set());
   const activeUntil = useRef(0);
   const rotating = useRef(false);
   const started = useRef(false);
+
+  const signOutBecause = useCallback((e) => {
+    setSignedOutBecause(e instanceof SignedOut ? e.message : explain(e));
+    setSignedIn(false);
+  }, []);
 
   const rotate = useCallback(async (reset = false) => {
     if (rotating.current) return;
@@ -248,12 +257,12 @@ export default function VendorPortal({ initialSettings }) {
       setQrImage({ src: await QRCode.toDataURL(url, { width: 520, margin: 1, errorCorrectionLevel: 'M' }), url, fingerprint: await keyFingerprint(pub) });
       setError('');
     } catch (e) {
-      if (e.status === 401) setSignedIn(false);
+      if (e.status === 401 || e.message === 'vendor_disabled') signOutBecause(e);
       setError(`Could not show a new QR code. ${explain(e)}`);
     } finally {
       rotating.current = false;
     }
-  }, [settings.web]);
+  }, [settings.web, signOutBecause]);
 
   useEffect(() => {
     window.zerotray.updateReady().then(setUpdate);
@@ -272,6 +281,7 @@ export default function VendorPortal({ initialSettings }) {
   // Signing out wipes the QR keys, so the next sign-in must start a fresh QR instead of showing the old one.
   useEffect(() => {
     if (signedIn) return;
+    authToken.clear();
     started.current = false;
     seen.current.clear();
     activeUntil.current = 0;
@@ -309,7 +319,7 @@ export default function VendorPortal({ initialSettings }) {
         if (!r.qr || qrUsed || r.qr.expires_at * 1000 - Date.now() < 3000) await rotate(false);
         else refreshAt = r.qr.expires_at * 1000 - 3000;
       } catch (e) {
-        if (e.status === 401) setSignedIn(false);
+        if (e.status === 401 || e.message === 'vendor_disabled') signOutBecause(e);
         setOffline(explain(e));
       }
       const pace = Date.now() < activeUntil.current ? POLL_FAST_MS : POLL_IDLE_MS;
@@ -320,30 +330,38 @@ export default function VendorPortal({ initialSettings }) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [signedIn, rotate]);
+  }, [signedIn, rotate, signOutBecause]);
 
   async function accept(job) {
+    if (acting) return;
     setError('');
     const key = keys.current.get(job.shop_session_id);
-    if (!key) {
-      await vendorApi.shred(job.session_id).catch(() => {});
-      return setError(`#${job.counter_tag}: this screen no longer holds the key for that QR, so it was shredded. Ask the customer to scan again.`);
-    }
+    setActing(job.session_id);
     try {
+      if (!key) {
+        await vendorApi.shred(job.session_id).catch(() => {});
+        return setError(`#${job.counter_tag}: this screen no longer holds the key for that QR, so it was shredded. Ask the customer to scan again.`);
+      }
       const c = await vendorApi.claim(job.session_id);
       setClaim({ ...c, key });
     } catch (e) {
       setError(explain(e));
+    } finally {
+      setActing(null);
     }
   }
 
   async function reject(job) {
+    if (acting) return;
+    setActing(job.session_id);
     try {
       await vendorApi.reject(job.session_id);
       keys.current.delete(job.shop_session_id);
       setJobs((js) => js.filter((j) => j.session_id !== job.session_id));
     } catch (e) {
       setError(explain(e));
+    } finally {
+      setActing(null);
     }
   }
 
@@ -363,9 +381,11 @@ export default function VendorPortal({ initialSettings }) {
       <main className="vendor">
         {update && <p className="update-note">Installing ZeroTray {update}. The app will reopen in a moment.</p>}
         <Login
+          notice={signedOutBecause}
           settings={settings}
           onSettings={setSettings}
           onDone={() => {
+            setSignedOutBecause('');
             started.current = false;
             setSignedIn(true);
           }}
@@ -429,10 +449,10 @@ export default function VendorPortal({ initialSettings }) {
                   {j.duplex && ' • DOUBLE-SIDED'}
                 </div>
                 <div className="job-actions">
-                  <button className="primary" onClick={() => accept(j)}>
-                    Accept
+                  <button className="primary" onClick={() => accept(j)} disabled={acting !== null}>
+                    {acting === j.session_id ? 'Opening…' : 'Accept'}
                   </button>
-                  <button className="danger" onClick={() => reject(j)}>
+                  <button className="danger" onClick={() => reject(j)} disabled={acting !== null}>
                     Reject
                   </button>
                 </div>
