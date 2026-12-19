@@ -1,7 +1,7 @@
 // Hero: one ZeroTray job, start to finish, filmed on a dark desk. A camera pans and zooms across one "world"
 // holding the shop's PC, the customer's phone and the shop's printer. Each screen mirrors the real app:
 // the customer page (connect, choose, black out, send) and the shop app (queue, accept, safe preview, print, shred).
-// One clock drives everything, so hovering pauses the whole scene and the step dots jump to any scene.
+// One clock drives everything, so the step dots jump to any scene; it keeps playing under the pointer.
 // Sounds are synthesized (sfx.js) and play only after the visitor turns them on.
 import { motion } from 'motion/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -253,7 +253,6 @@ export default function HeroStory({ onCue }) {
   const inView = useInView(ref);
   const reduced = useReducedMotion();
   const narrow = useMedia('(max-width: 640px)');
-  const [hover, setHover] = useState(false);
   // Sound is on unless the visitor turned it off before (remembered on this device).
   const [sound, setSound] = useState(() => {
     try {
@@ -268,7 +267,7 @@ export default function HeroStory({ onCue }) {
   soundRef.current = sound;
   const qrA = useMemo(() => qrPath(7), []);
   const qrB = useMemo(() => qrPath(31), []);
-  const playing = inView && !reduced && !hover;
+  const playing = inView && !reduced;
 
   // One clock for the whole story, redrawing in 100 ms steps (the motion itself is CSS transitions, so this stays
   // smooth while halving React work); it stops while paused or off screen. Sounds use the exact time.
@@ -359,7 +358,7 @@ export default function HeroStory({ onCue }) {
         : t('lp.story.printing');
 
   return (
-    <div className="story" ref={ref} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+    <div className="story" ref={ref}>
       <div className="story-stage" data-scene={scene} data-paused={!playing || undefined}>
         <p className="sr-only">{t('lp.story.alt')}</p>
         <motion.div
