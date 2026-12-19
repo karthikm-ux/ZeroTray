@@ -1,7 +1,7 @@
 {
   "name": "zerotray-desktop",
   "productName": "ZeroTray",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "description": "ZeroTray print terminal for print shops",
   "author": "ZeroTray",
   "private": true,

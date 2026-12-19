@@ -1,12 +1,15 @@
 import { lazy, Suspense } from 'react';
-import { Link, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useT } from './i18n/index.jsx';
 import Landing from './routes/Landing.jsx';
-import ThemeSwitch from './routes/landing/ThemeSwitch.jsx';
+import Snowfall from './theme/Snowfall.jsx';
+import ThemeControls from './theme/ThemeControls.jsx';
+
+// Pages whose BrandBar already shows the theme controls.
+const BRAND_BAR = ['/s', '/early', '/vendor/register'];
 
 // The landing page loads at once (and is pre-rendered into index.html at build time); every other page downloads
 // its own code when first opened.
-const Home = lazy(() => import('./routes/Home.jsx'));
 const CustomerScan = lazy(() => import('./routes/CustomerScan.jsx'));
 const CustomerStatus = lazy(() => import('./routes/CustomerStatus.jsx'));
 const EarlyUpload = lazy(() => import('./routes/EarlyUpload.jsx'));
@@ -23,7 +26,7 @@ function LegalLinks() {
   return (
     <nav className="legal-links" aria-label={`${t('legal.privacyLink')} · ${t('legal.termsLink')}`}>
       <Link to="/privacy">{t('legal.privacyLink')}</Link> · <Link to="/terms">{t('legal.termsLink')}</Link>
-      {pathname !== '/' && <ThemeSwitch className="footer-toggle" />}
+      {pathname !== '/' && !BRAND_BAR.includes(pathname) && <ThemeControls className="compact footer-tc" />}
     </nav>
   );
 }
@@ -31,12 +34,15 @@ function LegalLinks() {
 // Every page, inside whichever router the caller provides: BrowserRouter in the browser, StaticRouter when
 // pre-rendering.
 export default function App() {
+  const { pathname } = useLocation();
   return (
     <>
+      <Snowfall layer={pathname === '/' ? 'front' : 'back'} />
       <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Landing />} />
-          <Route path="/send" element={<Home />} />
+          {/* The old "Print a document" page: its two choices are now the landing page's two buttons. */}
+          <Route path="/send" element={<Navigate to="/s" replace />} />
           <Route path="/vendor/register" element={<VendorRegister />} />
           <Route path="/s" element={<CustomerScan />} />
           <Route path="/c/:sid" element={<CustomerStatus />} />

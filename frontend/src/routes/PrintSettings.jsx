@@ -1,7 +1,14 @@
+import { useRef } from 'react';
 import { useT } from '../i18n/index.jsx';
 
 // Printed on the paper, so kept in English, the language official forms use.
-const PURPOSES = ['FOR SIM KYC ONLY', 'FOR COLLEGE ADMISSION', 'FOR BANK KYC ONLY', 'FOR TRAVEL ID ONLY', 'FOR JOB APPLICATION ONLY'];
+// One-tap chips for the winter rush; the visitor can still type anything.
+const CHIPS = [
+  ['hotel', 'FOR HOTEL CHECK-IN ONLY'],
+  ['sabarimala', 'FOR SABARIMALA PASS ONLY'],
+  ['exam', 'FOR EXAM HALL USE ONLY'],
+];
+const PURPOSES = [...CHIPS.map(([, v]) => v), 'FOR SIM KYC ONLY', 'FOR COLLEGE ADMISSION', 'FOR BANK KYC ONLY', 'FOR TRAVEL ID ONLY', 'FOR JOB APPLICATION ONLY'];
 
 export const DEFAULT_SETTINGS = {
   add_watermark: true,
@@ -15,6 +22,7 @@ export const DEFAULT_SETTINGS = {
 
 export default function PrintSettings({ settings, onChange }) {
   const t = useT();
+  const purposeRef = useRef(null);
   const set = (k, parse = (v) => v) => (e) => onChange({ ...settings, [k]: parse(e.target.type === 'checkbox' ? e.target.checked : e.target.value) });
   // Two choices side by side, as radio buttons: one tap, and both options are always visible.
   const choice = (key, options, legend) => (
@@ -56,9 +64,35 @@ export default function PrintSettings({ settings, onChange }) {
         </label>
         {!settings.add_watermark && <p className="warn">{t('settings.noWatermark')}</p>}
         {settings.add_watermark && (
+          <div className="purpose-chips" role="group" aria-label={t('settings.chips')}>
+            {CHIPS.map(([key, value]) => (
+              <button
+                key={key}
+                type="button"
+                className="purpose-chip"
+                aria-pressed={settings.watermark === value}
+                onClick={() => onChange({ ...settings, watermark: value })}
+              >
+                {t(`settings.chip.${key}`)}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="purpose-chip"
+              aria-pressed={!CHIPS.some(([, v]) => v === settings.watermark)}
+              onClick={() => {
+                if (CHIPS.some(([, v]) => v === settings.watermark)) onChange({ ...settings, watermark: '' });
+                purposeRef.current?.focus();
+              }}
+            >
+              {t('settings.chip.custom')}
+            </button>
+          </div>
+        )}
+        {settings.add_watermark && (
           <label>
             {t('settings.purpose')}
-            <input required list="purposes" maxLength={48} value={settings.watermark} onChange={set('watermark')} />
+            <input ref={purposeRef} required list="purposes" maxLength={48} value={settings.watermark} onChange={set('watermark')} />
             <datalist id="purposes">
               {PURPOSES.map((p) => (
                 <option key={p} value={p} />

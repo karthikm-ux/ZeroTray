@@ -4,6 +4,7 @@ import { useT } from '../i18n/index.jsx';
 import { customerApi } from '../lib/api.js';
 import { explain, forgetSession, loadSession } from '../lib/send.js';
 import ShredTrack, { onTrack } from './ShredTrack.jsx';
+import './portal/portal.css';
 
 const STATES = ['CREATED', 'HANDED_OFF', 'CLAIMED', 'FETCHED', 'SHREDDED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const RETRYABLE = ['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
@@ -64,7 +65,7 @@ export default function CustomerStatus() {
   useEffect(() => {
     if (!goingHome) return undefined;
     forgetSession(sid);
-    const timer = setTimeout(() => navigate('/send', { replace: true }), HOME_AFTER_MS);
+    const timer = setTimeout(() => navigate('/', { replace: true }), HOME_AFTER_MS);
     return () => clearTimeout(timer);
   }, [goingHome, sid, navigate]);
 
@@ -79,17 +80,21 @@ export default function CustomerStatus() {
 
   const left = status?.expires_at ? Math.max(0, Math.round(status.expires_at - now)) : null;
   return (
-    <main className="customer status">
+    <main className="customer status portal">
       <h1 className="sr-only">ZeroTray</h1>
-      <section className="card center">
-        <p className="hint">{t('status.pairing', { shop: local.shop_name, tag: local.pairing_tag })}</p>
+      {/* A counter ticket: the shop at the top, the number to read out, then a tear line and the job's progress. */}
+      <section className="card center ticket">
+        <div className="ticket-head">
+          <span className="ticket-shop">{local.shop_name}</span>
+          <span className="ticket-label">{t('status.token')}</span>
+        </div>
         {!TERMINAL.includes(st) && <div className="counter-tag">#{local.counter_tag}</div>}
+        <p className="hint">{t('status.pairing', { shop: local.shop_name, tag: local.pairing_tag })}</p>
+        <hr className="ticket-cut" aria-hidden="true" />
         {onTrack(st) && <ShredTrack state={st} />}
         <p className={`state state-${st}`}>{STATES.includes(st) ? t(`status.${st}`) : t('status.checking')}</p>
         {left !== null && !TERMINAL.includes(st) && (
-          <p className="hint">
-            {t('status.autoDelete', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}
-          </p>
+          <p className="hint">{t('status.autoDelete', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}</p>
         )}
         {!TERMINAL.includes(st) && (
           <button className="danger big" onClick={shredNow}>

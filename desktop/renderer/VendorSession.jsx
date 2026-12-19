@@ -31,8 +31,38 @@ const secondsLeft = (deadline) => Math.max(0, Math.round(deadline - Date.now() /
 
 const newPrintTitle = () => `ZeroTray-${[...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
+// Where the open job is: downloaded (the relay deletes its copy as soon as the app confirms), decrypted in memory,
+// sent to the printer, then cleared. A job closed without printing shows the printer step as skipped.
+const STEPS = [
+  ['fetch', 'Downloaded · cloud copy deleted'],
+  ['decrypt', 'Decrypted in memory'],
+  ['print', 'Sent to the printer'],
+  ['clear', 'Buffers cleared · job shredded'],
+];
+function JobSteps({ phase, printed }) {
+  const over = phase === 'shredded' || phase === 'shred-failed';
+  const at = { fetching: 0, decrypting: 1, ready: 2, printing: 2 }[phase] ?? 4;
+  const state = (i) => {
+    if (i === 2 && over && !printed) return 'skipped';
+    if (i === 3 && phase === 'shred-failed') return 'warn';
+    if (i < at || over) return 'done';
+    if (i === at) return phase === 'ready' ? 'todo' : 'active';
+    return 'todo';
+  };
+  return (
+    <ol className="job-steps" aria-label="Job progress">
+      {STEPS.map(([key, text], i) => (
+        <li key={key} data-state={state(i)}>
+          {text}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted }) {
   const [phase, setPhase] = useState('fetching');
+  const [printed, setPrinted] = useState(false);
   const [message, setMessage] = useState('');
   const [meta, setMeta] = useState(null);
   const [pageIdx, setPageIdx] = useState(0);
@@ -64,7 +94,9 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
       let shredError = '';
       if (callShred) await vendorApi.shred(sid, keepalive).catch((e) => (shredError = e.message));
       setPhase(shredError ? 'shred-failed' : 'shredded');
-      setMessage(shredError ? `${reason}. Local buffers cleared, but the shred call failed (${shredError}); the 3-minute timer will still delete it.` : reason);
+      setMessage(
+        shredError ? `${reason}. Local buffers cleared, but the shred call failed (${shredError}); the 3-minute timer will still delete it.` : reason,
+      );
       setTimeout(onClosed, 3000);
     },
     [sid, onClosed],
@@ -148,9 +180,14 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
       if (printState.active) return;
       const s = await vendorApi.status(sid).catch(() => null);
       if (s && !printState.active && !['CLAIMED', 'FETCHED'].includes(s.status)) {
-        wipe(s.status === 'SHREDDED' && secondsLeft(deadlineRef.current) > 0 ? 'Customer shredded it — Document Shredded, Buffers Cleared' : 'Time up — Document Shredded, Buffers Cleared', {
-          callShred: false,
-        });
+        wipe(
+          s.status === 'SHREDDED' && secondsLeft(deadlineRef.current) > 0
+            ? 'Customer shredded it — Document Shredded, Buffers Cleared'
+            : 'Time up — Document Shredded, Buffers Cleared',
+          {
+            callShred: false,
+          },
+        );
       }
     }, 2500);
     const onHide = () => wipe('App closed', { keepalive: true });
@@ -187,6 +224,7 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
     try {
       await printJob({ ...choice, doc: pdfRef.current.doc, pages: meta.printPages, copies: meta.copies, text: purpose, progress });
       onPrinted(claim.counter_tag, choice.printer, progress.title);
+      setPrinted(true);
       await wipe('Sent to the printer');
     } catch (e) {
       if (closingRef.current) onPrinted(claim.counter_tag, choice.printer, progress.title);
@@ -221,6 +259,7 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
   if (over) {
     return (
       <section className={`shredded-banner ${phase}`}>
+        <JobSteps phase={phase} printed={printed} />
         <h2>{phase === 'shredded' ? 'Document Shredded — Buffers Cleared' : 'Local buffers cleared'}</h2>
         <p>{message}</p>
         <p className="hint">Best-effort wipe of app buffers. The relay’s copy and the key are gone.</p>
@@ -231,6 +270,7 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
   const pages = meta?.printPages ?? [];
   return (
     <section className="session" onContextMenu={(e) => e.preventDefault()}>
+      <JobSteps phase={phase} printed={printed} />
       <aside className="session-meta">
         <div className="counter-tag">#{claim.counter_tag}</div>
         <div className={`countdown ${left < 30 ? 'urgent' : ''}`}>
@@ -282,13 +322,23 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
         <div className={`doc-card ${phase === 'ready' || phase === 'printing' ? 'ready' : ''}`} aria-label="Document details">
           <div className="doc-card-tag">#{claim.counter_tag}</div>
           <p className="doc-card-specs">
-            {pages.length || claim.meta.pages} {(pages.length || claim.meta.pages) === 1 ? 'page' : 'pages'} · A4 · {claim.meta.color_mode === 'bw' ? 'B&W' : 'Colour'}
+            {pages.length || claim.meta.pages} {(pages.length || claim.meta.pages) === 1 ? 'page' : 'pages'} · A4 ·{' '}
+            {claim.meta.color_mode === 'bw' ? 'B&W' : 'Colour'}
           </p>
           <p className="doc-card-specs">
             {claim.meta.copies} {claim.meta.copies === 1 ? 'copy' : 'copies'}
             {claim.meta.duplex ? ' · double-sided' : ''}
           </p>
-          <p className="doc-card-note">{{ fetching: 'Fetching…', decrypting: 'Decrypting…', printing: 'Printing…', ready: 'Content hidden. Only the printer receives the pages.' }[phase]}</p>
+          <p className="doc-card-note">
+            {
+              {
+                fetching: 'Fetching…',
+                decrypting: 'Decrypting…',
+                printing: 'Printing…',
+                ready: 'Content hidden. Only the printer receives the pages.',
+              }[phase]
+            }
+          </p>
         </div>
       )}
       {choosing && (

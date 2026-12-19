@@ -1,6 +1,7 @@
 // Sound effects for the hero story, synthesized with the Web Audio API (no audio files to download).
 // Everything runs through one bus: a compressor for punch and a short synthetic reverb for room.
-// The AudioContext is created only after the visitor turns sound on, so browsers' autoplay rules are met.
+// Sound is on by default, but browsers only allow audio after the visitor interacts with the page, so the
+// AudioContext is created on their first tap, click or key press (armSound).
 let ctx = null;
 let bus = null; // dry input of the master chain
 let wet = null; // reverb send
@@ -44,6 +45,22 @@ export function enableSound() {
   }
   if (ctx.state === 'suspended') ctx.resume();
   return true;
+}
+
+export function soundRunning() {
+  return !!ctx && ctx.state === 'running';
+}
+
+// Starts audio on the visitor's first interaction anywhere on the page. Returns a function that stops waiting.
+export function armSound() {
+  if (typeof window === 'undefined' || soundRunning()) return () => {};
+  const events = ['pointerdown', 'keydown', 'touchend'];
+  const off = () => events.forEach((e) => window.removeEventListener(e, on, true));
+  function on() {
+    if (enableSound()) off();
+  }
+  events.forEach((e) => window.addEventListener(e, on, { capture: true, passive: true }));
+  return off;
 }
 
 function out(node, send = 0.5) {
@@ -132,7 +149,8 @@ const SOUNDS = {
   key: () => noise({ dur: 0.025, peak: 0.07, from: 2600 + Math.random() * 1500, to: 2000, q: 3, send: 0.1, attack: 0.002 }),
   // Encryption: quick rising data blips.
   encrypt: () => {
-    for (let i = 0; i < 10; i++) tone(500 + i * 120 + Math.random() * 60, { at: i * 0.07, type: 'square', peak: 0.025, attack: 0.002, decay: 0.04, send: 0.2 });
+    for (let i = 0; i < 10; i++)
+      tone(500 + i * 120 + Math.random() * 60, { at: i * 0.07, type: 'square', peak: 0.025, attack: 0.002, decay: 0.04, send: 0.2 });
   },
   // The packet leaving the phone.
   zap: () => {

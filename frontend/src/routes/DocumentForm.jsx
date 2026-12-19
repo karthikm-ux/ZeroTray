@@ -4,6 +4,7 @@ import { zero } from '../crypto/zfpv.js';
 import { detectRegions } from '../detect/textLayer.js';
 import { pageCount, useT } from '../i18n/index.jsx';
 import { explain } from '../lib/send.js';
+import { sampleFile } from '../lib/sample.js';
 import { filesToPdf } from '../lib/toPdf.js';
 import { openPdf, parsePageRange } from '../pdf/render.js';
 import PrintSettings, { DEFAULT_SETTINGS } from './PrintSettings.jsx';
@@ -13,13 +14,20 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 50;
 const round = (v) => Math.round(v * 1e4) / 1e4;
 
-export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
+// onStage (optional) hears where the customer is, for the security rail: { doc, marks, locking }.
+export default function DocumentForm({ submitLabel, onEnvelope, disabled, onStage }) {
   const t = useT();
   const [pdf, setPdf] = useState(null);
   const [regions, setRegions] = useState({});
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [locking, setLocking] = useState(false);
+  const marks = Object.values(regions).flat().length;
+
+  useEffect(() => {
+    onStage?.({ doc: Boolean(pdf), marks, locking });
+  }, [pdf, marks, locking, onStage]);
 
   useEffect(
     () => () => {
@@ -77,10 +85,13 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       watermark: add_watermark ? watermark.trim().toUpperCase() : null,
       regions: Object.fromEntries(Object.entries(regions).map(([p, rs]) => [p, rs.map((r) => r.box.map(round))])),
     };
+    setLocking(true);
     try {
       await onEnvelope(packEnvelope(meta, pdf.bytes), meta);
     } catch (err) {
       setError(explain(err));
+    } finally {
+      setLocking(false);
     }
   }
 
@@ -100,6 +111,9 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
               disabled={!!busy}
             />
           </label>
+          <button type="button" className="sample-try" disabled={!!busy} onClick={async () => loadFiles([await sampleFile()])}>
+            {t('form.sample')}
+          </button>
         </section>
       )}
       {pdf && (

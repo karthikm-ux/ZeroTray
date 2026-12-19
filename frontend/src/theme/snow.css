@@ -1,0 +1,7 @@
+/* The Winter snowfall (Snowfall.jsx). It never takes the pointer. */
+.snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+/* Over the landing page, under its sticky nav. */
+.snow-front { z-index: 40; }
+/* Behind the content: above the page background, below every card and panel. */
+.snow-back { z-index: 0; }
+body.snow-back #root > :not(.snow) { position: relative; z-index: 1; }

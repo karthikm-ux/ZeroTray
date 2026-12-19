@@ -3,11 +3,19 @@
 // replaces it, so /send or /s never flashes the landing page. 'js' marks that the app is about to take over.
 document.documentElement.classList.add('js');
 if (location.pathname !== '/') document.documentElement.classList.add('not-home');
-// Light or dark (src/theme/theme.js): the visitor's saved choice, else their device's setting.
-try {
-  var theme = localStorage.getItem('zerotray.theme');
-  if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  document.documentElement.dataset.theme = theme;
-} catch (e) {
-  document.documentElement.dataset.theme = 'light';
-}
+// Season and light/dark (src/theme/theme.js): the season is fixed in code (winter for now, as SEASON in theme.js);
+// light or dark is the visitor's saved choice, else dark. A light/dark choice
+// saved before seasons existed (zerotray.theme) carries over.
+(function () {
+  var season = 'winter';
+  var mode = 'dark';
+  try {
+    var old = localStorage.getItem('zerotray.theme');
+    if ((old === 'light' || old === 'dark') && !localStorage.getItem('zerotray.mode')) localStorage.setItem('zerotray.mode', old);
+    if (old !== null) localStorage.removeItem('zerotray.theme');
+    var savedMode = localStorage.getItem('zerotray.mode');
+    if (savedMode === 'light' || savedMode === 'dark') mode = savedMode;
+  } catch (e) {}
+  document.documentElement.dataset.theme = season;
+  document.documentElement.dataset.mode = mode;
+})();

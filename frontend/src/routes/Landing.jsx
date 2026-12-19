@@ -1,13 +1,16 @@
 import { ReactLenis } from 'lenis/react';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
 import MagneticButton from './landing/MagneticButton.jsx';
-import { IdCard } from './landing/Paper.jsx';
-import Clippings from './landing/Clippings.jsx';
+import NavPills from './landing/NavPills.jsx';
+import Newspaper from './landing/Newspaper.jsx';
+import CounterStory from './landing/CounterStory.jsx';
 import { useReducedMotion } from './landing/prefs.js';
 import HeroStory from './landing/HeroStory.jsx';
-import ThemeSwitch from './landing/ThemeSwitch.jsx';
+import JobFlow from './landing/JobFlow.jsx';
+import RecoveryTest from './landing/RecoveryTest.jsx';
+import './landing/acts.css';
+import ThemeControls from '../theme/ThemeControls.jsx';
 import './landing.css';
 
 const INSTALLER = import.meta.env.VITE_INSTALLER_URL || 'https://github.com/karthikm-ux/ZeroTray/releases/latest/download/ZeroTray-Setup.exe';
@@ -32,7 +35,6 @@ function Brand() {
 
 export default function Landing() {
   const t = useT();
-  const [cue, setCue] = useState(false);
   return (
     <div className="lp">
       <SmoothScroll />
@@ -40,13 +42,17 @@ export default function Landing() {
       <header className="lp-nav">
         <div className="lp-wrap lp-nav-row">
           <Brand />
-          <nav className="lp-links" aria-label={t('lp.nav.label')}>
-            <a href="#how">{t('lp.nav.how')}</a>
-            <a href="#security">{t('lp.nav.security')}</a>
-            <a href="#shops">{t('lp.nav.shops')}</a>
-          </nav>
-          <ThemeSwitch />
-          <MagneticButton to="/send" className="small">
+          <NavPills
+            label={t('lp.nav.label')}
+            links={[
+              ['why-it-matters', t('lp.nav.why')],
+              ['how-it-works', t('lp.nav.how')],
+              ['for-print-shops', t('lp.nav.shops')],
+              ['security', t('lp.nav.security')],
+            ]}
+          />
+          <ThemeControls />
+          <MagneticButton to="/s" className="small">
             {t('lp.print')}
           </MagneticButton>
         </div>
@@ -54,33 +60,26 @@ export default function Landing() {
 
       <main>
         <section className="lp-wrap lp-hero">
-          <div className="hero-top">
-            <div className="hero-head">
-              <p className="lp-pill">AES-256-GCM • ZERO RETENTION</p>
-              <h1 className="hero-title">
-                <span>{t('lp.hero.line1')}</span> <span>{t('lp.hero.line2')}</span>
-              </h1>
-            </div>
+          <div className="hero-split">
             <div className="hero-copy">
-              <p className="lp-lede">{t('lp.hero.text')}</p>
-              <div className="lp-actions">
-                <MagneticButton to="/send">{t('lp.print')}</MagneticButton>
-                <MagneticButton to="/vendor/register" variant="lp-ghost">
-                  {t('lp.register')}
+              <p className="lp-pill">{t('lp.hero.eyebrow')}</p>
+              <h1 className="hero-title">
+                <span>{t('lp.hero.q1')}</span> <span>{t('lp.hero.q2')}</span>
+              </h1>
+              <div className="lp-actions hero-ctas">
+                <MagneticButton to="/s">{t('lp.hero.printNow')}</MagneticButton>
+                <MagneticButton to="/early" variant="lp-ghost">
+                  {t('lp.hero.pack')}
                 </MagneticButton>
               </div>
-              <p className="lp-note">{t('lp.hero.note')}</p>
+              <p className="lp-note">{t('lp.hero.micro')}</p>
             </div>
+            <CounterStory />
           </div>
-          <HeroStory onCue={setCue} />
-          {/* Scroll cue: lights up as each loop ends, and leads to the news clippings. */}
-          <a href="#news" className={`scroll-cue${cue ? ' lit' : ''}`}>
-            {t('lp.story.cue')} <span aria-hidden="true">↓</span>
-          </a>
         </section>
 
-        <section className="lp-wrap lp-section" id="news" aria-labelledby="news-title">
-          <Clippings
+        <section className="lp-wrap lp-section" id="why-it-matters" aria-labelledby="news-title">
+          <Newspaper
             head={
               <div className="press-head">
                 <p className="press-eyebrow">{t('lp.press.eyebrow')}</p>
@@ -91,35 +90,93 @@ export default function Landing() {
           />
         </section>
 
-        <section className="lp-wrap lp-section" id="how" aria-labelledby="redact-title">
-          <div className="section-head">
-            <h2 id="redact-title">{t('lp.t1.title')}</h2>
-            <p>{t('lp.t1.text')}</p>
+        <section className="lp-wrap lp-section" id="how-it-works" aria-labelledby="how-title">
+          <div className="act-head">
+            <p className="act-eyebrow">{t('lp.how.eyebrow')}</p>
+            <h2 id="how-title">{t('lp.how.title')}</h2>
+            <p>{t('lp.how.text')}</p>
           </div>
-          <div className="copies">
-            <figure>
-              <IdCard mode="plain" />
-              <figcaption>{t('lp.t1.yours')}</figcaption>
-            </figure>
-            <figure className="copy-bad">
-              <IdCard mode="blurred" />
-              <figcaption>{t('lp.t1.blur')}</figcaption>
-            </figure>
-            <figure className="copy-good">
-              <IdCard mode="masked" />
-              <figcaption>
-                <strong>{t('lp.t1.shop')}</strong>
-                {t('lp.t1.solid')}
-              </figcaption>
-            </figure>
+          <HeroStory />
+        </section>
+
+        <section className="shops-band" id="for-print-shops" aria-labelledby="shops-title">
+          <div className="lp-wrap shops-act">
+            <div className="shops-row">
+              <div className="shops-text">
+                <p className="act-eyebrow">{t('lp.t5.eyebrow')}</p>
+                <h2 id="shops-title">{t('lp.t5.title')}</h2>
+                <p>{t('lp.t5.text')}</p>
+                <div className="lp-actions">
+                  <MagneticButton to="/vendor/register">{t('lp.register')}</MagneticButton>
+                  <MagneticButton href={INSTALLER} variant="lp-ghost">
+                    {t('lp.download')}
+                  </MagneticButton>
+                </div>
+                <p className="fine">{t('lp.t5.loginNote')}</p>
+              </div>
+              {/* The shop's queue, numbered like counter tokens. */}
+              <ul className="token-board" aria-hidden="true">
+                <li className="done">
+                  <b>41</b>
+                  <span>{t('lp.t5.printed')}</span>
+                </li>
+                <li className="now">
+                  <b>42</b>
+                  <span>
+                    <i className="lock" />
+                    {t('lp.t5.locked')}, {t('pages.many', { n: 2 })}
+                  </span>
+                  <span className="progress">
+                    <i />
+                  </span>
+                </li>
+                <li>
+                  <b>43</b>
+                  <span>{t('lp.t5.waiting')}</span>
+                </li>
+              </ul>
+            </div>
+            <ul className="shop-wins">
+              {[1, 2, 3, 4].map((i) => (
+                <li key={i}>
+                  <h3>{t(`lp.t5.w${i}t`)}</h3>
+                  <p>{t(`lp.t5.w${i}`)}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
-        <section className="lp-wrap lp-section" id="security" aria-labelledby="cmp-title">
-          <h2 id="cmp-title">{t('lp.cmp.title')}</h2>
+        <section className="lp-wrap lp-section" id="security" aria-labelledby="sec-title">
+          <div className="act-head">
+            <p className="act-eyebrow">{t('lp.sec.eyebrow')}</p>
+            <h2 id="sec-title">{t('lp.sec.title')}</h2>
+            <p>{t('lp.sec.text')}</p>
+          </div>
+          <JobFlow />
+
+          <div className="sec-split">
+            {['phone', 'shop'].map((side) => (
+              <div key={side} className={`sec-col sec-${side}`}>
+                <h3>{t(`lp.sec.${side}`)}</h3>
+                <dl>
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i}>
+                      <dt>{t(`lp.sec.${side}${i}t`)}</dt>
+                      <dd>{t(`lp.sec.${side}${i}`)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+
+          <RecoveryTest />
+
+          <h3 className="cmp-title">{t('lp.cmp.title')}</h3>
           <div className="compare">
             <div className="cmp-col usual">
-              <h3>{t('lp.cmp.usual')}</h3>
+              <h4>{t('lp.cmp.usual')}</h4>
               <ul>
                 {[1, 2, 3, 4].map((i) => (
                   <li key={i}>{t(`lp.cmp.u${i}`)}</li>
@@ -127,7 +184,7 @@ export default function Landing() {
               </ul>
             </div>
             <div className="cmp-col ours">
-              <h3>{t('lp.cmp.ours')}</h3>
+              <h4>{t('lp.cmp.ours')}</h4>
               <ul>
                 {[1, 2, 3, 4].map((i) => (
                   <li key={i}>{t(`lp.cmp.z${i}`)}</li>
@@ -137,69 +194,14 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="shops-band" id="shops" aria-labelledby="shops-title">
-          <div className="lp-wrap shops-row">
-            <div className="shops-text">
-              <h2 id="shops-title">{t('lp.t5.title')}</h2>
-              <p>{t('lp.t5.text')}</p>
-              <p className="fine">{t('lp.t5.updates')}</p>
-              <div className="liability">
-                <h3>{t('lp.t5.liabilityTitle')}</h3>
-                <p>{t('lp.t5.liability')}</p>
-              </div>
-              <div className="lp-actions">
-                <MagneticButton to="/vendor/register">{t('lp.register')}</MagneticButton>
-                <MagneticButton href={INSTALLER} variant="lp-ghost">
-                  {t('lp.download')}
-                </MagneticButton>
-              </div>
-            </div>
-            {/* The shop's queue, numbered like counter tokens. */}
-            <ul className="token-board" aria-hidden="true">
-              <li className="done">
-                <b>41</b>
-                <span>{t('lp.t5.printed')}</span>
-              </li>
-              <li className="now">
-                <b>42</b>
-                <span>
-                  <i className="lock" />
-                  {t('lp.t5.locked')}, {t('pages.many', { n: 2 })}
-                </span>
-                <span className="progress">
-                  <i />
-                </span>
-              </li>
-              <li>
-                <b>43</b>
-                <span>{t('lp.t5.waiting')}</span>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        <section className="lp-wrap lp-section closing" aria-label={t('lp.close.label')}>
-          <div>
-            <p className="audience">{t('lp.close.customers.eyebrow')}</p>
-            <h2>{t('lp.close.customers.title')}</h2>
-            <p>{t('lp.close.customers.text')}</p>
-            <div className="lp-actions">
-              <MagneticButton to="/send">{t('lp.print')}</MagneticButton>
-              <MagneticButton to="/s" variant="lp-ghost">
-                {t('lp.scan')}
-              </MagneticButton>
-            </div>
-          </div>
-          <div>
-            <p className="audience">{t('lp.close.shops.eyebrow')}</p>
-            <h2>{t('lp.close.shops.title')}</h2>
-            <p>{t('lp.close.shops.text')}</p>
-            <div className="lp-actions">
-              <MagneticButton to="/vendor/register">{t('lp.register')}</MagneticButton>
-              <MagneticButton href={INSTALLER} variant="lp-ghost">
-                {t('lp.download')}
-              </MagneticButton>
-            </div>
+        <section className="lp-wrap lp-section closing-one" aria-labelledby="close-title">
+          <h2 id="close-title">{t('lp.close.title')}</h2>
+          <p>{t('lp.close.text')}</p>
+          <div className="lp-actions">
+            <MagneticButton to="/s">{t('lp.close.shop')}</MagneticButton>
+            <MagneticButton to="/early" variant="lp-ghost">
+              {t('lp.close.early')}
+            </MagneticButton>
           </div>
         </section>
       </main>
@@ -212,7 +214,6 @@ export default function Landing() {
           </div>
           <nav aria-label={t('lp.footer.customers')}>
             <h4>{t('lp.footer.customers')}</h4>
-            <Link to="/send">{t('lp.print')}</Link>
             <Link to="/s">{t('lp.scan')}</Link>
             <Link to="/early">{t('lp.pack')}</Link>
           </nav>

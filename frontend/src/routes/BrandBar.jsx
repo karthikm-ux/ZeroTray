@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
+import ThemeControls from '../theme/ThemeControls.jsx';
 import './brandbar.css';
 
 // The top row of the customer pages: the logo, and a way back to the landing page.
@@ -12,9 +13,12 @@ export default function BrandBar({ named = true }) {
         <img src="/logo.png" alt="" width="32" height="32" />
         {named && 'ZeroTray'}
       </Link>
-      <Link to="/" className="brandbar-home">
-        <span aria-hidden="true">←</span> {t('common.home')}
-      </Link>
+      <span className="brandbar-end">
+        <ThemeControls className="compact" />
+        <Link to="/" className="brandbar-home">
+          <span aria-hidden="true">←</span> {t('common.home')}
+        </Link>
+      </span>
     </nav>
   );
 }
