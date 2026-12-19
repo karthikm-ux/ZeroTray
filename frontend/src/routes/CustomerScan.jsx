@@ -9,8 +9,25 @@ import DocumentForm, { preloadDocumentForm } from './LazyDocumentForm.jsx';
 import QrScanner from './QrScanner.jsx';
 import ShopCodeForm from './ShopCodeForm.jsx';
 import ShopConnect from './ShopConnect.jsx';
+import BrandBar from './BrandBar.jsx';
 
 const packedOn = (job) => new Date(job.created_at).toLocaleString(document.documentElement.lang || [], { dateStyle: 'medium', timeStyle: 'short' });
+
+const FLOW = ['connect', 'prepare', 'send'];
+
+// Where the customer is: connecting to the shop, preparing the document, or sending it. The status page takes over after.
+function FlowSteps({ at }) {
+  const t = useT();
+  return (
+    <ol className="flow" aria-label={t('flow.label')}>
+      {FLOW.map((name, i) => (
+        <li key={name} data-step={i < at ? 'done' : i === at ? 'current' : 'todo'} aria-current={i === at ? 'step' : undefined}>
+          {t(`flow.${name}`)}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default function CustomerScan({ pickup = null }) {
   const t = useT();
@@ -55,10 +72,12 @@ export default function CustomerScan({ pickup = null }) {
 
   return (
     <main className="customer">
+      <BrandBar named={false} />
       <header className="brand">
         <h1>ZeroTray</h1>
         <p>{t('scan.tagline')}</p>
       </header>
+      {!pickup && <FlowSteps at={!session ? 0 : busy ? 2 : 1} />}
 
       {!qr && (
         <section className="card">
@@ -70,7 +89,7 @@ export default function CustomerScan({ pickup = null }) {
       )}
       {qr && !session && <ShopConnect qr={qr} onSession={setSession} />}
       {session && (
-        <section className="card">
+        <section className="card connected">
           <p>
             <T k="scan.connected" shop={<strong>{qr.shop_name}</strong>} tag={<strong>#{session.counter_tag}</strong>} />
           </p>

@@ -82,36 +82,112 @@ body:has(.customer), body:has(.legal) { background: var(--hero-gradient) fixed, 
 .brand h1 { font-size: 2.1rem; font-variation-settings: 'wdth' 85; letter-spacing: -0.03em; margin: 0; }
 .brand p { color: var(--muted); margin: 0.25rem 0 0; max-width: 46ch; }
 
+/* The document picker: one big tap target. The browser's own file button is hidden but still does the work. */
 .file-pick {
+  position: relative;
   display: grid;
   justify-items: center;
-  gap: 0.6rem;
+  gap: 0.45rem;
   border: 2px dashed var(--accent-primary);
   border-radius: var(--radius-panel);
-  padding: 2.2rem 1rem;
+  padding: 2.4rem 1.2rem 2.2rem;
   text-align: center;
-  color: var(--accent-primary);
   background: var(--accent-soft);
-  font-family: var(--font-display);
-  font-weight: 650;
-  font-size: 1.15rem;
+  cursor: pointer;
 }
-.file-pick input { max-width: 22rem; background: var(--bg-surface); }
+.file-pick::before {
+  content: '';
+  width: 3.2rem;
+  height: 3.2rem;
+  margin-bottom: 0.4rem;
+  background: var(--accent-primary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M12 18v-6M9 14.5l3-3 3 3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M12 18v-6M9 14.5l3-3 3 3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.file-pick-title { font-family: var(--font-display); font-weight: 650; font-size: 1.3rem; color: var(--accent-primary); }
+.file-pick-hint { color: var(--muted); font-size: 0.92rem; max-width: 30ch; }
+.file-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-pick:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.file-pick:has(input:disabled) { opacity: 0.6; cursor: progress; }
+
+/* Connect, prepare, send: a real sequence, so the steps are numbered. */
+.flow { list-style: none; counter-reset: flow; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; padding: 0; margin: 0 0 1rem; }
+.flow li { counter-increment: flow; border-top: 4px solid var(--line); border-radius: 2px; padding-top: 0.45rem; font-size: 0.88rem; color: var(--muted); }
+.flow li::before { content: counter(flow) '  '; font-family: var(--font-display); font-weight: 700; }
+.flow [data-step='done'], .flow [data-step='current'] { border-color: var(--accent-primary); color: var(--ink); }
+.flow [data-step='done']::before { content: '✓  '; color: var(--accent-primary); }
+.flow [data-step='current'] { font-weight: 650; }
+
+.connected p { margin: 0; font-size: 1.05rem; }
+.connected strong:last-child { font-family: var(--font-display); font-size: 1.5rem; letter-spacing: -0.02em; color: var(--accent-primary); }
+.document-form { display: grid; }
+.doc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem; }
+.doc-bar strong { white-space: nowrap; }
+.doc-bar strong { font-family: var(--font-display); font-size: 1.2rem; }
+
+/* Kept within thumb reach while the pages above scroll past. */
+.send-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  gap: 0.5rem;
+  margin-inline: -1rem;
+  padding: 1.2rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 65%, rgb(233 241 246 / 0));
+}
+.send-bar .error { margin: 0; }
+
+.settings-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+fieldset.segmented { margin: 0; padding: 0; border: 0; min-width: 0; }
+fieldset.segmented legend { padding: 0 0 0.35rem; font-size: 0.92rem; color: var(--muted); }
+.segmented-options { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.3rem; padding: 0.3rem; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg-sunken); }
+.segmented label { position: relative; display: grid; place-items: center; min-height: 2.9rem; padding: 0.5rem 0.6rem; border-radius: calc(var(--radius-control) - 4px); color: var(--ink); font-weight: 600; text-align: center; line-height: 1.3; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented label:has(input:checked) { background: var(--bg-surface); color: var(--accent-primary); box-shadow: 0 1px 3px rgb(12 34 49 / 0.18); }
+.segmented label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+/* On/off settings drawn as switches. */
+label.switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 2.9rem;
+  height: 1.7rem;
+  margin: 0;
+  border-radius: 99px;
+  background: var(--line);
+  transition: background-color 150ms;
+  cursor: pointer;
+}
+label.switch input::after { content: ''; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 150ms; }
+label.switch input:checked { background: var(--accent-primary); }
+label.switch input:checked::after { transform: translateX(1.2rem); }
+label.switch input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.9rem; }
 
 .region-editor { display: grid; gap: 1rem; }
 .page-preview { margin: 0; }
 .page-preview figcaption { color: var(--muted); font-size: 0.8rem; text-align: center; margin-top: 0.3rem; }
-.page-holder { position: relative; touch-action: none; user-select: none; border: 1px solid var(--line); border-radius: var(--radius-chip); overflow: hidden; background: #fff; }
+.page-holder { position: relative; touch-action: pan-y; user-select: none; border: 1px solid var(--line); border-radius: var(--radius-chip); overflow: hidden; background: #fff; }
 .page-canvas { display: block; width: 100%; height: auto; }
+.marking .page-holder { touch-action: none; cursor: crosshair; outline: 3px solid var(--accent-primary); outline-offset: 2px; }
+.region-tools { position: sticky; top: 0.5rem; z-index: 3; display: flex; gap: 0.5rem; }
+.tool { min-height: 2.6rem; padding: 0.5rem 0.95rem; background: var(--bg-surface); color: var(--accent-primary); border-color: var(--line); box-shadow: 0 2px 8px -4px rgb(12 34 49 / 0.3); }
+.tool.on { background: var(--accent-primary); color: #fff; border-color: var(--accent-primary); }
 .region { position: absolute; border: 2px solid; border-radius: 3px; }
 .region-auto { border-color: #d97706; background: rgb(217 119 6 / 0.2); }
 .region-manual { border-color: #7c3aed; background: rgb(124 58 237 / 0.2); }
 .region-drawing { border: 2px dashed var(--accent-primary); background: rgb(31 108 147 / 0.15); }
 .region-label { display: none; }
-.region:hover .region-label, .region:focus-within .region-label { display: block; position: absolute; bottom: 100%; left: -2px; font-size: 0.7rem; background: var(--ink); color: var(--ink-on-night); padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+.region { cursor: pointer; }
+.region-remove { opacity: 0; pointer-events: none; }
+.region.picked .region-remove, .region:hover .region-remove, .region:focus-within .region-remove { opacity: 1; pointer-events: auto; }
+.region.picked { outline: 2px solid var(--ink); outline-offset: 1px; }
+.region.picked .region-label, .region:hover .region-label, .region:focus-within .region-label { display: block; position: absolute; bottom: 100%; left: -2px; font-size: 0.7rem; background: var(--ink); color: var(--ink-on-night); padding: 0 4px; border-radius: 3px; white-space: nowrap; }
 .region-remove {
-  position: absolute; top: -0.6rem; right: -0.6rem; width: 1.5rem; height: 1.5rem; min-height: 0; font-size: 0.85rem; z-index: 1;
+  position: absolute; top: -0.85rem; right: -0.85rem; width: 1.75rem; height: 1.75rem; min-height: 0; font-size: 1rem; z-index: 1; box-shadow: 0 0 0 2px #fff;
   padding: 0; border-radius: 50%; background: var(--danger); color: #fff; line-height: 1;
 }
 

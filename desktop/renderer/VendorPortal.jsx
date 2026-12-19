@@ -10,6 +10,7 @@ import { explain } from './lib/messages.js';
 import { QrKeys } from './lib/qrKeys.js';
 import { vendorApi } from './lib/vendorApi.js';
 import VendorSession from './VendorSession.jsx';
+import logo from './assets/logo.png';
 
 // Checks for jobs every 2.5 s while customers are active, and every 10 s when the shop is quiet, which cuts the
 // relay's requests about four-fold for a shop that keeps the app open all day.
@@ -150,7 +151,8 @@ function Login({ notice: initialNotice = '', settings, onSettings, onDone }) {
         }
       }}
     >
-      <h2>
+      <h2 className="brand-title">
+        <img src={logo} alt="" width="40" height="40" />
         ZeroTray print terminal <span className="app-version">v{settings.version}</span>
       </h2>
       <label>
@@ -397,7 +399,10 @@ export default function VendorPortal({ initialSettings }) {
   return (
     <main className="vendor" onContextMenu={(e) => e.preventDefault()}>
       <header className="vendor-bar">
-        <strong>ZeroTray · {qr?.shop_name ?? '…'}</strong>
+        <strong className="brand-title">
+          <img src={logo} alt="" width="26" height="26" />
+          ZeroTray · {qr?.shop_name ?? '…'}
+        </strong>
         <span className="app-version">v{settings.version}</span>
         <span className={qr && !offline ? 'online' : 'offline'}>{offline ? 'OFFLINE — RETRYING' : qr ? 'ONLINE — READY FOR JOBS' : 'CONNECTING'}</span>
         {update && !claim && jobs.length === 0 && (

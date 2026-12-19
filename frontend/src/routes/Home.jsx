@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { pageCount, useT } from '../i18n/index.jsx';
 import { deletePacked, listPacked } from '../lib/packed.js';
+import BrandBar from './BrandBar.jsx';
 
 export default function Home() {
   const t = useT();
@@ -11,6 +12,7 @@ export default function Home() {
   }, []);
   return (
     <main className="customer">
+      <BrandBar named={false} />
       <header className="brand">
         <h1>ZeroTray</h1>
         <p>{t('home.tagline')}</p>

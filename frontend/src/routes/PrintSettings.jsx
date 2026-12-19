@@ -16,11 +16,42 @@ export const DEFAULT_SETTINGS = {
 export default function PrintSettings({ settings, onChange }) {
   const t = useT();
   const set = (k, parse = (v) => v) => (e) => onChange({ ...settings, [k]: parse(e.target.type === 'checkbox' ? e.target.checked : e.target.value) });
+  // Two choices side by side, as radio buttons: one tap, and both options are always visible.
+  const choice = (key, options, legend) => (
+    <fieldset className="segmented">
+      <legend>{legend}</legend>
+      <div className="segmented-options">
+        {options.map(([value, text]) => (
+          <label key={value}>
+            <input type="radio" name={key} value={value} checked={settings[key] === value} onChange={set(key)} />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
   return (
     <>
-      <h2>{t('settings.title')}</h2>
-      <div className="grid">
-        <label className="check">
+      <section className="card">
+        <h2>{t('settings.title')}</h2>
+        <div className="settings-row">
+          <label>
+            {t('settings.pages')}
+            <input required value={settings.page_range} onChange={set('page_range')} pattern="\d{1,2}(-\d{1,2})?(,\d{1,2}(-\d{1,2})?)*" />
+          </label>
+          <label>
+            {t('settings.copies')}
+            <input type="number" inputMode="numeric" min={1} max={20} value={settings.copies} onChange={set('copies', Number)} />
+          </label>
+        </div>
+        {choice('color_mode', [['bw', t('settings.bw')], ['color', t('settings.color')]], t('settings.colour'))}
+        <label className="check switch">
+          <input type="checkbox" checked={settings.duplex} onChange={set('duplex')} /> {t('settings.duplex')}
+        </label>
+      </section>
+      <section className="card">
+        <h2>{t('settings.privacyTitle')}</h2>
+        <label className="check switch">
           <input type="checkbox" checked={settings.add_watermark} onChange={set('add_watermark')} /> {t('settings.watermark')}
         </label>
         {!settings.add_watermark && <p className="warn">{t('settings.noWatermark')}</p>}
@@ -35,32 +66,8 @@ export default function PrintSettings({ settings, onChange }) {
             </datalist>
           </label>
         )}
-        <label>
-          {t('settings.pages')}
-          <input required value={settings.page_range} onChange={set('page_range')} pattern="\d{1,2}(-\d{1,2})?(,\d{1,2}(-\d{1,2})?)*" />
-        </label>
-        <label>
-          {t('settings.copies')}
-          <input type="number" min={1} max={20} value={settings.copies} onChange={set('copies', Number)} />
-        </label>
-        <label>
-          {t('settings.colour')}
-          <select value={settings.color_mode} onChange={set('color_mode')}>
-            <option value="bw">{t('settings.bw')}</option>
-            <option value="color">{t('settings.color')}</option>
-          </select>
-        </label>
-        <label>
-          {t('settings.shopShows')}
-          <select value={settings.privacy_mode} onChange={set('privacy_mode')}>
-            <option value="full_blind">{t('settings.fullBlind')}</option>
-            <option value="safe_preview">{t('settings.safePreview')}</option>
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.duplex} onChange={set('duplex')} /> {t('settings.duplex')}
-        </label>
-      </div>
+        {choice('privacy_mode', [['full_blind', t('settings.fullBlind')], ['safe_preview', t('settings.safePreview')]], t('settings.shopShows'))}
+      </section>
     </>
   );
 }

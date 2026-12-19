@@ -1,0 +1,8 @@
+.brandbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0.6rem 0.2rem 0.2rem; }
+.brandbar a { display: inline-flex; align-items: center; gap: 8px; color: var(--ink, inherit); text-decoration: none; }
+.brandbar-logo { font-weight: 700; font-size: 1.02rem; letter-spacing: -0.01em; }
+.brandbar-logo img { width: 32px; height: 32px; object-fit: contain; }
+.brandbar-home { min-height: 40px; padding: 0 12px; border: 1px solid var(--line, currentColor); border-radius: 999px; font-size: 0.88rem; font-weight: 600; }
+.brandbar-home:hover { background: var(--surface-2, rgb(0 0 0 / 0.04)); }
+.brandbar a:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+[data-theme='dark'] .brandbar-logo img { filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.55)); }
