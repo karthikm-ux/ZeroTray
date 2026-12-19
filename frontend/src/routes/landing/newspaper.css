@@ -121,23 +121,10 @@
 
 @media (max-width: 899px) {
   .np-page { padding: 16px 16px 18px; }
-  /* One report per page here, so the type can be set at a comfortable reading size. */
-  .lp .np-credit { font-size: 0.74rem; }
-  .lp .np-kicker { font-size: 0.8rem; }
-  .lp .np-story .np-headline { font-size: 1.45rem; line-height: 1.15; margin-bottom: 8px; }
-  .lp .np-body { font-size: 1.04rem; line-height: 1.5; margin-bottom: 12px; }
-  .lp .np-fix { font-size: 0.92rem; line-height: 1.45; padding: 8px 10px; margin-bottom: 12px; }
-  .np-fix strong { font-size: 0.72rem; }
-  .lp .np-link { font-size: 0.92rem; }
   .np-index { flex-wrap: nowrap; justify-content: start; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
   .lp .np-chip { flex: none; }
 }
 @media (max-width: 480px) {
   .np-cols { columns: 1; }
-  .np-controls { flex-wrap: wrap; gap: 6px 8px; }
-  .lp .np-turn { min-height: 36px; padding: 0 12px; font-size: 0.82rem; white-space: nowrap; }
-  .lp .np-count { order: -1; flex-basis: 100%; font-size: 0.74rem; }
-  .np-cue { display: block; }
-  .np-sep { display: none; }
   .lp .np-body { text-align: left; hyphens: manual; }
 }
