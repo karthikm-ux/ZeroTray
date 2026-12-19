@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { packEnvelope } from '../crypto/envelope.js';
 import { zero } from '../crypto/zfpv.js';
 import { detectRegions } from '../detect/textLayer.js';
-import { useT } from '../i18n/index.jsx';
+import { pageCount, useT } from '../i18n/index.jsx';
 import { explain } from '../lib/send.js';
 import { filesToPdf } from '../lib/toPdf.js';
 import { openPdf, parsePageRange } from '../pdf/render.js';
@@ -90,7 +90,8 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       {!pdf && (
         <section className="card">
           <label className="file-pick">
-            <span>{t('form.choose')}</span>
+            <span className="file-pick-title">{t('form.choose')}</span>
+            <span className="file-pick-hint">{t('form.joinHint')}</span>
             <input
               type="file"
               multiple
@@ -99,29 +100,32 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
               disabled={!!busy}
             />
           </label>
-          <p className="hint">{t('form.joinHint')}</p>
         </section>
       )}
       {pdf && (
-        <form className="card" onSubmit={submit}>
-          <div className="form-head">
-            <h2>{t('form.checkBoxes')}</h2>
+        <form className="document-form" onSubmit={submit}>
+          <section className="card doc-bar">
+            <strong>{pageCount(pdf.doc.numPages)}</strong>
             <button type="button" className="secondary" onClick={changeDocument} disabled={!!busy}>
               {t('form.change')}
             </button>
-          </div>
-          <p className="hint">
-            {found ? t('form.found', { n: found }) : t('form.noneFound')}
-          </p>
-          <RegionEditor doc={pdf.doc} pages={Array.from({ length: pdf.doc.numPages }, (_, i) => i + 1)} regions={regions} onChange={setRegions} />
+          </section>
+          <section className="card">
+            <h2>{t('form.checkBoxes')}</h2>
+            <p className="hint">{found ? t('form.found', { n: found }) : t('form.noneFound')}</p>
+            <RegionEditor doc={pdf.doc} pages={Array.from({ length: pdf.doc.numPages }, (_, i) => i + 1)} regions={regions} onChange={setRegions} />
+          </section>
           <PrintSettings settings={settings} onChange={setSettings} />
-          <button type="submit" className="primary big" disabled={disabled}>
-            {submitLabel}
-          </button>
+          <div className="send-bar">
+            {error && <p className="error">{error}</p>}
+            <button type="submit" className="primary big" disabled={disabled}>
+              {submitLabel}
+            </button>
+          </div>
         </form>
       )}
       {busy && <p className="busy">{busy}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && !pdf && <p className="error">{error}</p>}
     </>
   );
 }

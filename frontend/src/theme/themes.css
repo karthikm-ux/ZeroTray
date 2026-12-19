@@ -1,13 +1,14 @@
 /*
   ZeroTray theme tokens. Every colour, radius and shadow on the site comes from these variables, so a seasonal or
-  festival theme only has to define a new [data-theme='…'] block; src/theme/theme.js picks the active one.
+  dark mode only has to restate them under [data-theme='dark']; src/theme/theme.js sets data-theme on <html>.
+  The light tokens sit on :root, so the shop app (which loads this file but never sets data-theme) stays light.
   Rules for any new theme:
   - Text on --bg, --bg-surface and --bg-glass, and --cta-ink on --cta, must reach WCAG AA contrast (4.5:1).
   - --redact stays pure black: blacked-out areas are always solid #000, never tinted, blurred or themed.
 */
 
 :root,
-[data-theme='winter'] {
+[data-theme='light'] {
   /* Winter: frost and snow surfaces, winter-night ink, glacier blue for links and focus, warm ember for the one
      action that matters on each screen. */
   --bg: #e9f1f6;
@@ -47,4 +48,166 @@
   --radius-chip: 8px;
   --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 18px 40px -24px rgb(12 34 49 / 0.35);
   --shadow-cta: 0 1px 0 rgb(255 255 255 / 0.55) inset, 0 8px 18px -10px rgb(161 92 7 / 0.65);
+}
+
+/*
+  Landing page tokens (--lp-*). Only the product landing page reads these, so the customer and shop pages keep the
+  tokens above. Light and dark each define the full set.
+  60-30-10: --lp-bg is the canvas (60), --lp-surface the cards (30), --lp-accent / --lp-cta the 10.
+  Text on --lp-bg and --lp-surface, and --lp-cta-ink on --lp-cta, reach WCAG AA (4.5:1). --redact stays #000 in all.
+*/
+:root,
+[data-theme='light'] {
+  /* Photocopy white, carbon-navy ink, carbon-blue actions: the counter of a print shop. */
+  --lp-bg: #f5f6f3;
+  --lp-stamp: #ff6b4a; /* token numbers on the dark --lp-night band */
+  /* Physical paper looks the same in every theme: newsprint clippings and the red print watermark. */
+  --lp-newsprint: #eeebe2;
+  --lp-newsprint-ink: #1f1d1a;
+  --lp-newsprint-link: #2b3aa8;
+  --lp-cutout: #e9e6dd; /* press clippings: grey newsprint and dark ink, in both modes */
+  --lp-cutout-ink: #1a1917;
+  --lp-cutout-rim: #f8f7f3;
+  --lp-watermark: #b3261e;
+  /* The hero story: a dark navy desk with light devices on it, the same in every theme. The device screens
+     use the app's own light colours so each one reads clearly against the desk. */
+  --lp-studio: #12163a;
+  --lp-studio-ink: #eef0fa;
+  --lp-studio-line: rgb(238 240 250 / 0.16);
+  --lp-studio-glow: rgb(130 145 255 / 0.22);
+  --lp-studio-glow-2: rgb(255 140 110 / 0.1);
+  --lp-studio-veil: rgb(18 22 58 / 0.9);
+  --lp-studio-shadow: rgb(3 5 22 / 0.65);
+  --lp-desk: #232a66;
+  --lp-desk-edge: rgb(255 255 255 / 0.1);
+  --lp-desk-back: #161b4c;
+  --lp-desk-front: #313a8c;
+  --lp-device-3: #a9aebf;
+  --lp-device-4: #8a8fa3;
+  --lp-device-5: #dfe2ea;
+  --lp-printer-tray: #2a2e3d;
+  --lp-printer-tray-2: #3a3f52;
+  --lp-printer-panel: #343949;
+  --lp-printer-panel-2: #252937;
+  --lp-bokeh-1: rgb(120 140 255 / 0.32);
+  --lp-bokeh-2: rgb(255 150 120 / 0.2);
+  --lp-bokeh-3: rgb(80 220 180 / 0.18);
+  --lp-device: #eceef4;
+  --lp-device-2: #c3c8d6;
+  --lp-device-edge: rgb(255 255 255 / 0.85);
+  --lp-phone: #3a3f55;
+  --lp-phone-2: #181b28;
+  --lp-phone-edge: #5a6080;
+  --lp-app-bg: #f2f3f8;
+  --lp-app-bg-2: #eaecf3;
+  --lp-app-card: #ffffff;
+  --lp-app-ink: #171a45;
+  --lp-app-muted: #5d6286;
+  --lp-app-line: #e0e3ee;
+  --lp-app-line-2: #c6cbe0;
+  --lp-app-blue: #3341c9;
+  --lp-app-blue-soft: #e6e8fb;
+  --lp-app-on-blue: #ffffff;
+  --lp-app-shadow: rgb(23 26 69 / 0.1);
+  --lp-app-shadow-2: rgb(23 26 69 / 0.28);
+  --lp-app-scrim: rgb(23 26 69 / 0.35);
+  --lp-danger: #c4352b;
+  --lp-danger-soft: #fbe5e3;
+  --lp-stamp-ink: #c8461f;
+  --lp-go: #158a58;
+  --lp-go-soft: rgb(21 138 88 / 0.18);
+  --lp-go-bright: #3ee39a;
+  --lp-go-glow: rgb(62 227 154 / 0.55);
+  --lp-mesh: none;
+  --lp-surface: #ffffff;
+  --lp-surface-glass: rgb(245 246 243 / 0.97);
+  --lp-elevated: #ffffff;
+  --lp-line: #d6d9e0;
+  --lp-line-strong: #aeb3c2;
+  --lp-ink: #171a45;
+  --lp-muted: #4a4f6e;
+  --lp-accent: #3341c9;
+  --lp-accent-soft: #e3e6fa;
+  --lp-cta: #3341c9;
+  --lp-cta-hover: #2733b0;
+  --lp-cta-ink: #ffffff;
+  --lp-cta-ring: none;
+  --lp-glow: rgb(51 65 201 / 0.2);
+  --lp-sheen: rgb(255 255 255 / 0.5);
+  --lp-paper: #ffffff;
+  --lp-paper-line: #dfe2ea;
+  --lp-sleeve: rgb(226 236 241 / 0.55);
+  --lp-sleeve-edge: rgb(255 255 255 / 0.8);
+  --lp-night: #14173a;
+  --lp-night-ink: #f3f4f8;
+  --lp-night-muted: #aab0cf;
+  --lp-particle: #8d96d9;
+  --lp-particle-mode: frost;
+  --lp-grain: 0;
+  --lp-shadow-1: 0 1px 2px rgb(23 26 69 / 0.08);
+  --lp-shadow-2: 0 1px 2px rgb(23 26 69 / 0.06), 0 10px 24px -14px rgb(23 26 69 / 0.3);
+  --lp-shadow-3: 0 2px 4px rgb(23 26 69 / 0.06), 0 34px 60px -30px rgb(23 26 69 / 0.45);
+}
+
+/* Dark mode: night-blue surfaces, light ink. The same contrast rules apply (AA on every surface). */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d1821;
+  --bg-surface: #14232e;
+  --bg-glass: rgb(20 35 46 / 0.82);
+  --bg-sunken: #0a131a;
+  --bg-night: #060d13;
+  --hero-gradient: radial-gradient(120% 70% at 85% -10%, #163243 0%, rgb(22 50 67 / 0) 60%),
+    linear-gradient(180deg, #0f1d28 0%, #0d1821 55%);
+
+  --ink: #e4edf3;
+  --ink-on-night: #0c2231; /* text on an --ink background */
+  --muted: #9db1bf;
+  --muted-on-night: #a9bfcd;
+  --line: #2a3e4c;
+  --line-glass: rgb(255 255 255 / 0.08);
+
+  --accent-primary: #6db8e0;
+  --accent-soft: #183444;
+  --cta: #f4b04a;
+  --cta-hover: #f7c16e;
+  --cta-ink: #1d1404;
+
+  --danger: #ff8a7d;
+  --ok: #4fcf8e;
+  --warn: #f2ad5b;
+  --focus: #6db8e0;
+
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 18px 40px -24px rgb(0 0 0 / 0.7);
+  --shadow-cta: 0 1px 0 rgb(255 255 255 / 0.4) inset, 0 8px 18px -10px rgb(0 0 0 / 0.6);
+
+  --lp-cutout: #e2dfd6;
+  --lp-cutout-rim: #f3f2ee;
+  --lp-bg: #0d0f26;
+  --lp-mesh: radial-gradient(60% 45% at 85% 0%, rgb(110 125 255 / 0.14) 0%, rgb(110 125 255 / 0) 70%);
+  --lp-surface: #161937;
+  --lp-surface-glass: rgb(13 15 38 / 0.97);
+  --lp-elevated: #1d2145;
+  --lp-line: #2a2f5c;
+  --lp-line-strong: #474d86;
+  --lp-ink: #eef0fb;
+  --lp-muted: #a9aed2;
+  --lp-accent: #9aa5ff;
+  --lp-accent-soft: #232860;
+  --lp-cta: #9aa5ff;
+  --lp-cta-hover: #b3bbff;
+  --lp-cta-ink: #0d0f26;
+  --lp-glow: rgb(154 165 255 / 0.22);
+  --lp-sheen: rgb(255 255 255 / 0.07);
+  --lp-paper: #f4f5f9;
+  --lp-paper-line: #d6d9e4;
+  --lp-sleeve: rgb(32 36 76 / 0.55);
+  --lp-sleeve-edge: rgb(255 255 255 / 0.12);
+  --lp-night: #07081a;
+  --lp-night-ink: #f3f4f8;
+  --lp-night-muted: #aab0cf;
+  --lp-particle: #7d88d9;
+  --lp-shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --lp-shadow-2: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 10px 28px -12px rgb(0 0 0 / 0.65);
+  --lp-shadow-3: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 34px 70px -28px rgb(0 0 0 / 0.8);
 }

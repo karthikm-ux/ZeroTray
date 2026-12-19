@@ -3,6 +3,7 @@ import { zero } from '../crypto/zfpv.js';
 import { useT } from '../i18n/index.jsx';
 import { packJob, packedFile, storageMayVanish } from '../lib/packed.js';
 import DocumentForm from './LazyDocumentForm.jsx';
+import BrandBar from './BrandBar.jsx';
 
 function SaveBackup({ job, secret, vanishes }) {
   const t = useT();
@@ -46,6 +47,7 @@ export default function EarlyUpload() {
   }, []);
   return (
     <main className="customer">
+      <BrandBar />
       <header className="brand">
         <h1>{t('early.title')}</h1>
         <p>{t('early.tagline')}</p>

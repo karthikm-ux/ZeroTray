@@ -68,3 +68,6 @@ button.link { background: none; color: #7dd3fc; padding: 0; margin-left: auto; f
 .update-note { max-width: 460px; margin: 2rem auto 0; padding: 0.6rem 0.9rem; border-radius: 8px; background: #14532d; text-align: center; }
 [hidden] { display: none !important; }
 .app-version { font-size: 0.75rem; font-weight: 500; color: #94a3b8; background: #1e293b; border-radius: 999px; padding: 0.1rem 0.5rem; vertical-align: middle; }
+
+.brand-title { display: inline-flex; align-items: center; gap: 10px; }
+.brand-title img { flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.6)); }

@@ -20,6 +20,7 @@ function startingLanguage() {
   } catch {
     // Storage can be blocked; fall back to the phone's language.
   }
+  if (typeof navigator === 'undefined') return 'en'; // pre-rendering at build time
   for (const tag of navigator.languages ?? [navigator.language]) {
     const code = tag?.slice(0, 2).toLowerCase();
     if (DICTIONARIES[code]) return code;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { tr, useT } from '../i18n/index.jsx';
 import { applyShop } from '../lib/api.js';
+import BrandBar from './BrandBar.jsx';
 
 const FIELDS = [
   { name: 'shop_name', autoComplete: 'organization', minLength: 2, maxLength: 80 },
@@ -42,6 +43,7 @@ export default function VendorRegister() {
 
   return (
     <main className="customer">
+      <BrandBar />
       <header className="brand">
         <h1>{t('register.title')}</h1>
         <p>{t('register.tagline')}</p>
