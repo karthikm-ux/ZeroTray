@@ -195,6 +195,7 @@ export default {
   'lp.story.w3': 'ક્લાઉડ નકલ કાઢી',
   'lp.story.soundOn': 'અવાજ ચાલુ',
   'lp.story.soundOff': 'અવાજ બંધ',
+  'lp.story.soundTap': 'અવાજ માટે ટૅપ કરો',
   'lp.story.cue': 'આ કેમ મહત્ત્વનું: સાચા કિસ્સા જુઓ',
   'lp.how.eyebrow': 'ઉપાય • ZeroTray',
   'lp.how.title': 'એકવાર મોકલો. જોયા વિના પ્રિન્ટ. પાછળ કશું ન છોડો.',

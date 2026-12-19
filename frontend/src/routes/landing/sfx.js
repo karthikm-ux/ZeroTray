@@ -1,7 +1,7 @@
 // Sound effects for the hero story, synthesized with the Web Audio API (no audio files to download).
 // Everything runs through one bus: a compressor for punch and a short synthetic reverb for room.
-// Sound is on by default, but browsers only allow audio after the visitor interacts with the page, so the
-// AudioContext is created on their first tap, click or key press (armSound).
+// Sound is on by default. Browsers hold audio until the visitor first interacts with the page (unless they often
+// play sound on this site), so audio is tried at once and started again on the first tap, click or key press.
 let ctx = null;
 let bus = null; // dry input of the master chain
 let wet = null; // reverb send
@@ -35,6 +35,14 @@ function buildBus() {
   wet.connect(verb);
 }
 
+// Listeners told when audio starts or stops being heard (the browser can hold it until the visitor interacts).
+const listeners = new Set();
+const notify = () => listeners.forEach((fn) => fn(soundRunning()));
+export function onSoundState(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function enableSound() {
   if (typeof window === 'undefined') return false;
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -42,8 +50,10 @@ export function enableSound() {
   if (!ctx) {
     ctx = new Ctx();
     buildBus();
+    ctx.addEventListener('statechange', notify);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state === 'suspended') ctx.resume().then(notify, () => {});
+  notify();
   return true;
 }
 
@@ -54,7 +64,7 @@ export function soundRunning() {
 // Starts audio on the visitor's first interaction anywhere on the page. Returns a function that stops waiting.
 export function armSound() {
   if (typeof window === 'undefined' || soundRunning()) return () => {};
-  const events = ['pointerdown', 'keydown', 'touchend'];
+  const events = ['pointerdown', 'pointerup', 'mousedown', 'touchend', 'click', 'keydown'];
   const off = () => events.forEach((e) => window.removeEventListener(e, on, true));
   function on() {
     if (enableSound()) off();

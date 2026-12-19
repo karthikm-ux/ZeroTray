@@ -4,15 +4,15 @@
 // links to its source.
 //
 // Exam leaks and the law come first, then travel and ID fraud. The icons above the paper jump to a report, and the
-// page turns to it. On a laptop or desktop the paper stays on screen while you scroll and turns a page every half
-// screen or so; phones, short windows and reduced motion turn pages with the buttons and icons instead. Two pages
-// are open side by side on wide screens, one at a time on phones. With reduced motion the page changes without the
-// turn.
+// page turns to it. On every screen the paper stays put while you scroll and turns a page every half screen or so,
+// scaled down to fit the window; the buttons and icons also work. Two pages are open side by side on wide screens,
+// one at a time on phones. With reduced motion the page changes without the turn.
 import { useLenis } from 'lenis/react';
 import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/index.jsx';
 import { useMedia, useReducedMotion } from './prefs.js';
+import '@fontsource/unifrakturmaguntia/latin-400.css'; // blackletter for the masthead, served with the site
 import './newspaper.css';
 
 const CLIPPINGS = [
@@ -197,7 +197,6 @@ function NewsPage({ pg, t }) {
 }
 
 const TOP = 84; // clear of the sticky nav
-const MIN_FIT = 0.74; // below this the pages get too small to read, so the paper is not pinned
 const TURN = { duration: 0.9, ease: [0.45, 0.05, 0.25, 1] };
 const SCROLL_PER_VIEW = 62; // vh of scrolling for each turn while pinned
 
@@ -258,7 +257,7 @@ export default function Newspaper({ head }) {
     setFlip(null);
   }, [per, rot]);
 
-  // Pin only where the whole paper fits on screen (scaled down a little if needed) and motion is welcome.
+  // The paper is always pinned, scaled down where needed so the whole of it fits on screen.
   const stageRef = useRef(null);
   const bookRef = useRef(null);
   const trackRef = useRef(null);
@@ -270,7 +269,6 @@ export default function Newspaper({ head }) {
     // change size as the pages turn.
     const tallest = { key: '', height: 0 };
     const measure = () => {
-      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const book = bookRef.current;
       const key = `${innerWidth}|${document.documentElement.lang}`;
       if (tallest.key !== key) {
@@ -283,8 +281,7 @@ export default function Newspaper({ head }) {
       }
       const height = el.offsetHeight;
       const scale = Math.min(1, (innerHeight - TOP - 12) / height);
-      const next = !calm && innerWidth >= 900 && scale >= MIN_FIT ? { scale, height } : null;
-      setPin((was) => (was && next && was.scale === next.scale && was.height === next.height ? was : next));
+      setPin((was) => (was && was.scale === scale && was.height === height ? was : { scale, height }));
     };
     measure();
     const ro = new ResizeObserver(measure);
