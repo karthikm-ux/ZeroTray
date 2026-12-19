@@ -12,6 +12,7 @@ import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useTra
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/index.jsx';
 import { useMedia, useReducedMotion } from './prefs.js';
+import '@fontsource/unifrakturmaguntia/latin-400.css'; // blackletter for the masthead, served with the site
 import './newspaper.css';
 
 const CLIPPINGS = [

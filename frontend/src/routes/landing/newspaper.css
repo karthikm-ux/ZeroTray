@@ -60,7 +60,7 @@
 }
 .lp .np-name {
   max-width: none; margin: 0; padding: 4px 0 6px; border-block: 3px double var(--np-rule);
-  font: 700 clamp(2rem, 3.4vw, 3rem)/1 'Old English Text MT', 'UnifrakturMaguntia', Georgia, 'Times New Roman', serif; letter-spacing: 0.01em; color: inherit;
+  font: 400 clamp(2rem, 3.4vw, 3rem)/1 'UnifrakturMaguntia', 'Old English Text MT', Georgia, 'Times New Roman', serif; letter-spacing: 0.01em; color: inherit;
 }
 .lp .np-motto { max-width: none; margin: 0; font: italic 0.8rem/1.35 Georgia, 'Times New Roman', serif; color: inherit; opacity: 0.85; }
 
