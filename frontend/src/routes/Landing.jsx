@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { ReactLenis } from 'lenis/react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
@@ -35,6 +36,14 @@ function Brand() {
 
 export default function Landing() {
   const t = useT();
+  // Open at the top (public/boot.js has already dropped any #section from the address before the page drew).
+  useLayoutEffect(() => {
+    history.scrollRestoration = 'manual';
+    scrollTo(0, 0);
+    return () => {
+      history.scrollRestoration = 'auto';
+    };
+  }, []);
   return (
     <div className="lp">
       <SmoothScroll />

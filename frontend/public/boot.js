@@ -3,6 +3,14 @@
 // replaces it, so /send or /s never flashes the landing page. 'js' marks that the app is about to take over.
 document.documentElement.classList.add('js');
 if (location.pathname !== '/') document.documentElement.classList.add('not-home');
+// The landing page always opens at the top: no jumping to a section from a #link left in the address, and no
+// restoring where a reload left off.
+if (location.pathname === '/') {
+  try {
+    history.scrollRestoration = 'manual';
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  } catch (e) {}
+}
 // Season and light/dark (src/theme/theme.js): the season is fixed in code (winter for now, as SEASON in theme.js);
 // light or dark is the visitor's saved choice, else dark. A light/dark choice
 // saved before seasons existed (zerotray.theme) carries over.
