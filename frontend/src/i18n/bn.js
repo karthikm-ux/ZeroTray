@@ -197,6 +197,7 @@ export default {
   'lp.story.w3': 'ক্লাউড কপি মোছা হয়েছে',
   'lp.story.soundOn': 'শব্দ চালু',
   'lp.story.soundOff': 'শব্দ বন্ধ',
+  'lp.story.soundTap': 'শব্দের জন্য ট্যাপ করুন',
   'lp.story.cue': 'কেন জরুরি: আসল ঘটনাগুলো দেখুন',
   'lp.how.eyebrow': 'সমাধান • ZeroTray',
   'lp.how.title': 'একবার পাঠান। না দেখে প্রিন্ট। কিছুই রেখে যাবেন না।',

@@ -198,6 +198,7 @@ export default {
   'lp.story.w3': 'کلاؤڈ کاپی حذف',
   'lp.story.soundOn': 'آواز آن',
   'lp.story.soundOff': 'آواز بند',
+  'lp.story.soundTap': 'آواز کے لیے ٹیپ کریں',
   'lp.story.cue': 'یہ کیوں اہم ہے: اصل واقعات دیکھیں',
   'lp.how.eyebrow': 'حل • ZeroTray',
   'lp.how.title': 'ایک بار بھیجیں۔ دیکھے بغیر پرنٹ۔ پیچھے کچھ نہ چھوڑیں۔',

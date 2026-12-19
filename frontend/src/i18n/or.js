@@ -194,6 +194,7 @@ export default {
   'lp.story.w3': 'କ୍ଲାଉଡ୍ କପି ଡିଲିଟ୍',
   'lp.story.soundOn': 'ଶବ୍ଦ ଚାଲୁ',
   'lp.story.soundOff': 'ଶବ୍ଦ ବନ୍ଦ',
+  'lp.story.soundTap': 'ଶବ୍ଦ ପାଇଁ ଟ୍ୟାପ୍ କରନ୍ତୁ',
   'lp.story.cue': 'ଏହା କାହିଁକି ଜରୁରୀ: ପ୍ରକୃତ ଘଟଣା ଦେଖନ୍ତୁ',
   'lp.how.eyebrow': 'ସମାଧାନ • ZeroTray',
   'lp.how.title': 'ଥରେ ପଠାନ୍ତୁ। ନ ଦେଖି ପ୍ରିଣ୍ଟ। କିଛି ପଛରେ ଛାଡ଼ନ୍ତୁ ନାହିଁ।',

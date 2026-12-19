@@ -198,6 +198,7 @@ export default {
   'lp.story.w3': 'क्लाउड प्रत हटवली',
   'lp.story.soundOn': 'आवाज चालू',
   'lp.story.soundOff': 'आवाज बंद',
+  'lp.story.soundTap': 'आवाजासाठी टॅप करा',
   'lp.story.cue': 'हे का महत्त्वाचे: खरी प्रकरणे पाहा',
   'lp.how.eyebrow': 'उपाय • ZeroTray',
   'lp.how.title': 'एकदा पाठवा. न पाहता प्रिंट. मागे काहीच ठेवू नका.',

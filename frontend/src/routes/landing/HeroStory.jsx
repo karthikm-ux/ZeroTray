@@ -7,7 +7,7 @@ import { motion } from 'motion/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n/index.jsx';
 import { useInView, useMedia, useReducedMotion } from './prefs.js';
-import { armSound, enableSound, play, soundRunning } from './sfx.js';
+import { armSound, enableSound, onSoundState, play, soundRunning } from './sfx.js';
 
 // Scene lengths in ms, and the sounds each cues as [sound, ms into the scene].
 const KEYS = Array.from({ length: 12 }, (_, i) => ['key', 2160 + i * 75]);
@@ -313,11 +313,18 @@ export default function HeroStory({ onCue }) {
     onCue?.(scene === SCENES.length - 1);
   }, [scene, onCue]);
 
-  useEffect(() => (sound ? armSound() : undefined), [sound]);
+  // heard: audio is actually playing, not just switched on and waiting for the visitor's first tap.
+  const [heard, setHeard] = useState(soundRunning);
+  useEffect(() => onSoundState(setHeard), []);
+  useEffect(() => {
+    if (!sound) return undefined;
+    enableSound(); // plays at once where the browser allows it
+    return armSound(); // otherwise on the first tap, click or key press anywhere
+  }, [sound]);
 
   const toggleSound = () => {
     // Shown as on but not heard yet (no interaction so far): this click starts it rather than turning it off.
-    if (sound && !soundRunning()) {
+    if (sound && !heard) {
       enableSound();
       return;
     }
@@ -738,9 +745,9 @@ export default function HeroStory({ onCue }) {
           {names[scene]}
         </div>
 
-        <button type="button" className={`sound${sound ? ' on' : ''}`} aria-pressed={sound} onClick={toggleSound}>
-          <SoundIcon on={sound} />
-          {sound ? t('lp.story.soundOn') : t('lp.story.soundOff')}
+        <button type="button" className={`sound${sound && heard ? ' on' : ''}`} aria-pressed={sound && heard} onClick={toggleSound}>
+          <SoundIcon on={sound && heard} />
+          {!sound ? t('lp.story.soundOff') : heard ? t('lp.story.soundOn') : t('lp.story.soundTap')}
         </button>
       </div>
 

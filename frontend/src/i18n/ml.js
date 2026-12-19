@@ -199,6 +199,7 @@ export default {
   'lp.story.w3': 'ക്ലൗഡ് പകർപ്പ് ഇല്ലാതാക്കി',
   'lp.story.soundOn': 'ശബ്ദം ഓൺ',
   'lp.story.soundOff': 'ശബ്ദം ഓഫ്',
+  'lp.story.soundTap': 'ശബ്ദത്തിനായി ടാപ്പ് ചെയ്യുക',
   'lp.story.cue': 'എന്തുകൊണ്ട് പ്രധാനം: യഥാർത്ഥ സംഭവങ്ങൾ കാണുക',
   'lp.how.eyebrow': 'പരിഹാരം • ZeroTray',
   'lp.how.title': 'ഒരിക്കൽ അയയ്ക്കൂ. കാണാതെ പ്രിന്റ്. ഒന്നും ബാക്കി വയ്ക്കരുത്.',

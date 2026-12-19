@@ -102,8 +102,8 @@ const CLIPPINGS = [
 // The reading order, as places in CLIPPINGS: exam leaks and the law first, then travel and ID fraud.
 const ORDER = [4, 5, 6, 7, 0, 1, 2, 3];
 const N = ORDER.length;
-const PER_PAGE = 2; // reports on each page
-const P = N / PER_PAGE; // pages
+// Reports on each page: two on wide screens; one on phones, so a page fits the screen at a size you can read.
+const perPageFor = (twoUp) => (twoUp ? 2 : 1);
 
 // Line icons for the reports, drawn on a 24-unit grid.
 const ICONS = {
@@ -167,9 +167,10 @@ function Story({ pos, t }) {
 const PAPER = 'The Public Record';
 
 // One newspaper page. The front page (pg 0) carries the masthead; the others a folio line with the page number, the
-// paper's name and the section. Then two reports, ruled off from each other.
-function NewsPage({ pg, t }) {
-  const section = t(pg < 2 ? 'lp.press.board2' : 'lp.press.board1');
+// paper's name and the section. Then its reports (perPage of them), ruled off from each other.
+function NewsPage({ pg, perPage, t }) {
+  const first = pg * perPage;
+  const section = t(first < N / 2 ? 'lp.press.board2' : 'lp.press.board1');
   return (
     <article className="np-page">
       {pg === 0 ? (
@@ -189,8 +190,9 @@ function NewsPage({ pg, t }) {
         </p>
       )}
       {pg === 0 && <p className="np-section">{section}</p>}
-      <Story pos={pg * PER_PAGE} t={t} />
-      <Story pos={pg * PER_PAGE + 1} t={t} />
+      {Array.from({ length: perPage }, (_, k) => (
+        <Story key={first + k} pos={first + k} t={t} />
+      ))}
     </article>
   );
 }
@@ -205,7 +207,9 @@ export default function Newspaper({ head }) {
   const lenis = useLenis();
   const reduced = useReducedMotion();
   const twoUp = useMedia('(min-width: 900px)');
-  const per = twoUp ? 2 : 1;
+  const per = twoUp ? 2 : 1; // pages open at once
+  const perPage = perPageFor(twoUp);
+  const P = N / perPage; // pages
   // Each view is [left page, right page] as places in ORDER; one page at a time has no left page.
   const views = [];
   for (let p = 0; p < P; p += per) views.push(per === 2 ? [p, p + 1] : [null, p]);
@@ -214,14 +218,15 @@ export default function Newspaper({ head }) {
   const [view, setView] = useState(0);
   // flip: { from, to, forward } while a page is turning.
   const [flip, setFlip] = useState(null);
-  const at = useRef({ view: 0, target: 0, busy: false, first: 0, per });
+  // first: the first report showing, so switching layouts keeps your place.
+  const at = useRef({ view: 0, target: 0, busy: false, first: 0, per, span: per * perPage });
   const rot = useMotionValue(0);
   const frontShade = useTransform(rot, [0, -90], [0, 0.32]);
   const backShade = useTransform(rot, [-90, -180], [0.32, 0]);
   const leafFade = useTransform(rot, [-100, -170], [1, 0]);
 
   const settle = (k) => {
-    Object.assign(at.current, { view: k, busy: false, first: k * at.current.per });
+    Object.assign(at.current, { view: k, busy: false, first: k * at.current.span });
     setView(k);
     setFlip(null);
   };
@@ -246,15 +251,16 @@ export default function Newspaper({ head }) {
     else turn(at.current.view, to);
   };
 
-  // Switching between one and two pages keeps the first page that was showing.
+  // Switching between one and two pages keeps the first report that was showing.
   useLayoutEffect(() => {
     if (at.current.per === per) return;
-    const k = Math.floor(at.current.first / per);
-    Object.assign(at.current, { per, view: k, target: k, busy: false });
+    const span = per * perPage;
+    const k = Math.floor(at.current.first / span);
+    Object.assign(at.current, { per, span, view: k, target: k, busy: false });
     rot.stop();
     setView(k);
     setFlip(null);
-  }, [per, rot]);
+  }, [per, perPage, rot]);
 
   // The paper is always pinned, scaled down where needed so the whole of it fits on screen.
   const stageRef = useRef(null);
@@ -313,7 +319,7 @@ export default function Newspaper({ head }) {
   };
 
   const shown = flip ? flip.to : view;
-  const page = (pg) => (pg == null ? null : <NewsPage pg={pg} t={t} />);
+  const page = (pg) => (pg == null ? null : <NewsPage pg={pg} perPage={perPage} t={t} />);
   let under = views[Math.min(view, V - 1)];
   let leaf = null;
   if (flip && views[flip.from] && views[flip.to]) {
@@ -335,7 +341,7 @@ export default function Newspaper({ head }) {
         <div className="np-stage" ref={stageRef} style={stageStyle}>
           <nav className="np-index" aria-label={t('lp.press.jump')}>
             {ORDER.map((ci, pos) => {
-              const pg = Math.floor(pos / PER_PAGE);
+              const pg = Math.floor(pos / perPage);
               const on = pg === a || pg === b;
               return (
                 <button
@@ -376,7 +382,12 @@ export default function Newspaper({ head }) {
             </button>
             <p className="np-count" aria-live="polite">
               {a == null ? t('lp.press.page', { n: b + 1, total: P }) : t('lp.press.pages', { a: a + 1, b: b + 1, total: P })}
-              {pin && shown < V - 1 && <span className="np-cue"> · {t('lp.press.scrollCue')}</span>}
+              {pin && shown < V - 1 && (
+                <span className="np-cue">
+                  <span className="np-sep"> · </span>
+                  {t('lp.press.scrollCue')}
+                </span>
+              )}
             </p>
             <button type="button" className="np-turn" disabled={shown === V - 1} onClick={() => show(shown + 1)}>
               {t('lp.press.next')} <span aria-hidden="true">→</span>

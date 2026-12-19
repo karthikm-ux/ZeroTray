@@ -193,6 +193,7 @@ export default {
   'lp.story.w3': 'క్లౌడ్ కాపీ తొలగించబడింది',
   'lp.story.soundOn': 'శబ్దం ఆన్',
   'lp.story.soundOff': 'శబ్దం ఆఫ్',
+  'lp.story.soundTap': 'శబ్దం కోసం ట్యాప్ చేయండి',
   'lp.story.cue': 'ఇది ఎందుకు ముఖ్యం: నిజమైన కేసులు చూడండి',
   'lp.how.eyebrow': 'పరిష్కారం • ZeroTray',
   'lp.how.title': 'ఒకసారి పంపండి. చూడకుండా ప్రింట్. ఏమీ మిగల్చకండి.',

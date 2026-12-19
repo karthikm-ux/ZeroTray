@@ -199,6 +199,7 @@ export default {
   'lp.story.w3': 'Cloud copy deleted',
   'lp.story.soundOn': 'Sound on',
   'lp.story.soundOff': 'Sound off',
+  'lp.story.soundTap': 'Tap for sound',
   'lp.story.cue': 'Why this matters: see the real cases',
   'lp.how.eyebrow': 'The solution • ZeroTray',
   'lp.how.title': 'Send it once. Print it blind. Leave nothing behind.',

@@ -196,6 +196,7 @@ export default {
   'lp.story.w3': 'ಕ್ಲೌಡ್ ಪ್ರತಿ ಅಳಿಸಲಾಗಿದೆ',
   'lp.story.soundOn': 'ಧ್ವನಿ ಆನ್',
   'lp.story.soundOff': 'ಧ್ವನಿ ಆಫ್',
+  'lp.story.soundTap': 'ಧ್ವನಿಗಾಗಿ ಟ್ಯಾಪ್ ಮಾಡಿ',
   'lp.story.cue': 'ಇದು ಏಕೆ ಮುಖ್ಯ: ನಿಜವಾದ ಪ್ರಕರಣಗಳನ್ನು ನೋಡಿ',
   'lp.how.eyebrow': 'ಪರಿಹಾರ • ZeroTray',
   'lp.how.title': 'ಒಮ್ಮೆ ಕಳುಹಿಸಿ. ನೋಡದೆ ಪ್ರಿಂಟ್. ಏನನ್ನೂ ಬಿಟ್ಟುಹೋಗಬೇಡಿ.',
