@@ -6,16 +6,6 @@
 .lp .act-head h2 { font-family: Georgia, 'Times New Roman', 'Noto Serif Devanagari', 'Noto Serif Tamil', serif; font-size: clamp(2rem, 3.4vw, 3rem); font-weight: 700; font-stretch: normal; line-height: 1.05; letter-spacing: -0.02em; }
 .lp .act-head > p:last-child { font-size: 1.06rem; }
 
-/* ---- Act 3: two ways to print, under the story. ---- */
-.ways { display: grid; grid-template-columns: 1fr 1fr; margin-top: 20px; border: 1px solid var(--lp-line); border-radius: 14px; overflow: hidden; }
-.lp .way { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 20px 24px; color: var(--lp-ink); text-decoration: none; transition: background 200ms; }
-.lp .way + .way { border-left: 1px solid var(--lp-line); }
-.lp .way:hover { background: color-mix(in srgb, var(--lp-accent) 8%, transparent); }
-.lp .way:focus-visible { outline: 2px solid var(--lp-accent); outline-offset: -2px; }
-.way-where { font-weight: 700; font-size: 1.05rem; }
-.way-text { grid-column: 1; color: var(--lp-muted); font-size: 0.95rem; line-height: 1.45; }
-.way-go { grid-column: 2; grid-row: 1 / 3; align-self: center; font: 600 0.82rem ui-monospace, Consolas, monospace; color: var(--lp-accent); }
-
 /* ---- Act 6: security. The job flowchart: hairline boxes, connectors drawn in by a travelling arrow. ---- */
 #security.lp-section { padding-block: 72px; scroll-margin-top: 72px; }
 .fl {
@@ -175,4 +165,13 @@
 .lp .closing-one h2 { font-family: Georgia, 'Times New Roman', 'Noto Serif Devanagari', 'Noto Serif Tamil', serif; font-stretch: normal; font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.05; }
 .lp .closing-one p { max-width: 52ch; }
 .closing-one .lp-actions { justify-content: center; margin-top: 8px; }
-@media (max-width: 640px) { .ways { grid-template-columns: 1fr; } .lp .way + .way { border-left: 0; border-top: 1px solid var(--lp-line); } }
+
+/* Light mode: the ZeroTray column is white too, picked out by a blue edge, a faint blue wash and green ticks. */
+[data-mode='light'] .cmp-col.ours {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lp-accent) 6%, #fff), #fff 70%);
+  box-shadow: inset 4px 0 0 var(--lp-accent);
+}
+[data-mode='light'] .lp .ours h4 { color: var(--lp-accent); }
+[data-mode='light'] .ours li { color: var(--lp-ink); border-top-color: color-mix(in srgb, var(--lp-accent) 22%, transparent); }
+[data-mode='light'] .ours li::before { color: var(--lp-go); }
+[dir='rtl'][data-mode='light'] .cmp-col.ours { box-shadow: inset -4px 0 0 var(--lp-accent); }

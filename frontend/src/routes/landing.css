@@ -79,9 +79,14 @@ html.lenis, html.lenis body { height: auto; }
 /* ---- Navbar. ---- */
 .lp-nav { position: sticky; top: 0; z-index: 50; background: var(--lp-surface-glass); border-bottom: 1px solid var(--lp-line); }
 /* Room on the right for the site-wide language picker, which sits over the bar on this page. */
-.lp-nav-row { display: flex; align-items: center; gap: 28px; min-height: 68px; padding-right: 148px; }
-body:has(.lp) .lang-bar { position: fixed; top: 14px; right: max(24px, calc((100vw - 1240px) / 2 + 32px)); z-index: 60; margin: 0; padding: 0; max-width: none; }
-body:has(.lp) .lang-bar select { background: var(--lp-bg); color: var(--lp-ink); border: 1px solid var(--lp-line-strong); min-height: 40px; border-radius: 8px; }
+.lp-nav-row { display: flex; align-items: center; gap: 28px; min-height: 68px; padding-inline-end: 196px; }
+/* The links give way first: in a language with long labels they shrink, and hide once they no longer fit
+   (NavPills.jsx marks them), so nothing slides under the language picker. */
+.lp-nav-row > * { flex: none; }
+.lp-nav-row > .lp-links { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.lp-links.crowded { visibility: hidden; }
+.lp .lp-links a { white-space: nowrap; }
+body:has(.lp) .lang-bar { position: fixed; top: 14px; inset-inline-end: max(24px, calc((100vw - 1240px) / 2 + 32px)); z-index: 60; margin: 0; padding: 0; max-width: none; }
 body:has(.lp) .legal-links, body:has(.lp) .legal-links a { color: var(--lp-muted); }
 .lp .lp-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.35rem; font-weight: 750; font-stretch: 80%; letter-spacing: -0.01em; color: var(--lp-ink); text-decoration: none; }
 /* A sheet with its lower corner cut away: printed, then gone. */
@@ -97,7 +102,6 @@ body:has(.lp) .legal-links, body:has(.lp) .legal-links a { color: var(--lp-muted
 .lp .lp-links a:focus-visible { outline: 2px solid var(--lp-accent); outline-offset: 2px; }
 
 .lp .lp-pill { max-width: none; padding: 6px 12px; border: 1px solid var(--lp-line-strong); border-radius: 99px; font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace; font-size: 0.75rem; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lp-ink); }
-.lp .lp-lede { font-size: 1.2rem; line-height: 1.5; color: var(--lp-ink); max-width: 44ch; }
 .lp-note { font-size: 0.95rem; }
 
 /* TiltCard (spring tilt and sheen under the pointer). */
@@ -536,83 +540,12 @@ body:has(.lp) .legal-links, body:has(.lp) .legal-links a { color: var(--lp-muted
 .idcard.masked .bo { transform: scaleX(1); transition: none; }
 .copy-good .idcard { outline: 2px solid var(--lp-accent); outline-offset: 6px; }
 
-/* Press clippings (Clippings.jsx): real newspaper cutouts. Newsprint stays paper-coloured with dark ink in both
-   light and dark mode, so a clipping always reads as printed paper. */
+/* The newspaper section's heading (the paper itself is in landing/newspaper.css). */
 .press-head { display: grid; gap: 14px; max-width: 760px; }
 .lp .press-head h2, .lp .press-head p { margin: 0; }
 .lp .press-head > p:last-child { color: var(--lp-muted); }
 .lp .press-eyebrow { font: 600 0.78rem/1.4 ui-monospace, 'SF Mono', Consolas, monospace; letter-spacing: 0.08em; color: var(--lp-muted); }
 .lp .press-head h2 { font-family: Georgia, 'Times New Roman', 'Noto Serif Devanagari', 'Noto Serif Tamil', serif; font-weight: 700; font-stretch: normal; letter-spacing: -0.02em; line-height: 1.05; }
-
-/* Topic pills, Prev / Next and the counter. */
-.press-range { font-family: ui-monospace, Consolas, monospace; font-weight: 500; opacity: 0.7; }
-
-/* The cutout: a piece of newsprint cut out with scissors (the crooked polygon comes from Clippings.jsx), taped to
-   the page. Every effect is a static background, so the browser paints a clipping once and then only moves it:
-   paper fibres (baked noise, no blend modes), faint halftone dots from the press, a fold crease, and paper that has
-   yellowed towards its edges. The shadow is a blurred copy of the same cut shape, underneath. */
-.clip { position: relative; display: grid; }
-.clip-shadow { position: absolute; inset: 0; background: rgb(20 16 8 / 0.42); transform: translate(5px, 12px); filter: blur(9px); }
-.cutout {
-  position: relative; isolation: isolate; display: grid; gap: 12px; padding: 70px 62px 72px; color: var(--lp-cutout-ink);
-  background: var(--lp-cutout-rim);
-}
-/* The printed surface, torn a little inside the white core (its shape comes from Clippings.jsx as --print). */
-.cutout::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; clip-path: var(--print);
-  background:
-    linear-gradient(180deg, transparent 37.4%, rgb(255 255 255 / 0.55) 37.6%, rgb(60 45 20 / 0.12) 37.9%, transparent 39.5%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    radial-gradient(circle at 50% 50%, rgb(40 30 10 / 0.035) 0.6px, transparent 1px) 0 0 / 4px 4px,
-    radial-gradient(130% 110% at 40% 30%, transparent 55%, rgb(110 95 60 / 0.14) 100%),
-    linear-gradient(100deg, rgb(255 255 250 / 0.25), transparent 45%, rgb(70 60 40 / 0.06)),
-    var(--lp-cutout);
-}
-/* Clear tape over the top edge, a little crinkled. */
-.tape { position: absolute; top: 2.5%; width: 96px; height: 28px; background: linear-gradient(95deg, rgb(246 240 214 / 0.82), rgb(236 228 196 / 0.62) 40%, rgb(246 240 214 / 0.78) 70%, rgb(232 224 190 / 0.65)); box-shadow: inset 0 0 0 1px rgb(120 100 50 / 0.12); clip-path: polygon(2% 8%, 12% 0, 30% 6%, 50% 1%, 68% 7%, 88% 0, 98% 6%, 100% 92%, 85% 100%, 64% 94%, 45% 100%, 24% 93%, 6% 100%, 0 90%); }
-.tape-l { left: 26%; rotate: -5deg; }
-.tape-r { right: 26%; rotate: 4deg; }
-
-/* The neighbouring articles above and below, ruled off from this one and torn through at the edge. */
-.cut-filler { position: absolute; inset: 0; z-index: -1; clip-path: var(--print); pointer-events: none; user-select: none; }
-.lp .cut-filler p { position: absolute; left: 40px; right: 40px; max-width: none; margin: 0; overflow: hidden; font: 7.5px/1.3 'Times New Roman', Times, serif; color: rgb(26 25 23 / 0.62); text-align: justify; columns: 4; column-gap: 12px; column-rule: 0.5px solid rgb(28 27 24 / 0.2); }
-.lp .cut-filler-top { top: 0; height: 50px; padding-top: 4px; border-bottom: 1.5px solid rgb(26 25 23 / 0.75); }
-.lp .cut-filler-bottom { bottom: 0; height: 56px; padding-top: 6px; border-top: 1.5px solid rgb(26 25 23 / 0.75); }
-
-/* Masthead: a 3px and a 1px rule, 2px apart, then the paper's name and the issue stamp. */
-.cut-mast { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--lp-cutout-ink) 45%, transparent); }
-/* The publisher, set big like a front-page headline. */
-.lp .cut-pub { max-width: none; margin: 0; font-family: var(--lp-font); font-size: clamp(2.6rem, 5.4vw, 4.4rem); font-weight: 800; font-stretch: 72%; line-height: 0.86; letter-spacing: -0.015em; text-transform: uppercase; color: var(--lp-cutout-ink); }
-.lp .cut-stamp { max-width: none; margin: 0; font: 500 0.74rem/1.3 ui-monospace, 'SF Mono', Consolas, monospace; letter-spacing: 0.04em; color: color-mix(in srgb, var(--lp-cutout-ink) 72%, transparent); }
-.lp .cut-tag { justify-self: start; max-width: none; margin-top: -4px; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--lp-cutout-ink) 55%, transparent); font: 700 0.68rem/1.4 ui-monospace, Consolas, monospace; letter-spacing: 0.08em; color: var(--lp-cutout-ink); }
-.lp .cut-headline { font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif; font-size: clamp(1.3rem, 1.9vw, 1.65rem); font-weight: 700; font-stretch: normal; line-height: 1.06; text-shadow: 0 0 0.6px rgb(26 25 23 / 0.5); letter-spacing: -0.02em; color: var(--lp-cutout-ink); text-wrap: balance; }
-
-/* Body: two newspaper columns with a drop cap on wide screens. */
-.lp .cut-body { max-width: none; font-family: 'Times New Roman', Times, 'Liberation Serif', 'Noto Serif Devanagari', 'Noto Serif Tamil', serif; font-size: 0.98rem; line-height: 1.32; color: color-mix(in srgb, var(--lp-cutout-ink) 92%, transparent); text-shadow: 0 0 0.5px rgb(26 25 23 / 0.45); text-align: justify; hyphens: auto; columns: 3; column-gap: 18px; column-rule: 1px solid rgb(28 27 24 / 0.22); }
-.cut-body::first-letter { float: left; margin: 0.06em 0.08em 0 0; font-size: 3.1em; font-weight: 700; line-height: 0.8; color: var(--lp-cutout-ink); }
-.cut-body mark { padding: 0 3px; border-radius: 2px; background: rgb(250 204 21 / 0.3); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-
-/* Footer: the ZeroTray fix and the link to the source. */
-.cut-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-top: 4px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--lp-cutout-ink) 35%, transparent); }
-.lp .cut-fix { flex: 1 1 280px; max-width: none; font-size: 0.92rem; line-height: 1.45; color: var(--lp-cutout-ink); }
-.cut-fix strong { font: 700 0.76rem ui-monospace, Consolas, monospace; letter-spacing: 0.06em; text-transform: uppercase; }
-.lp .cut-link { display: inline-flex; align-items: center; gap: 6px; font: 700 0.76rem ui-monospace, Consolas, monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lp-cutout-ink); text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
-.cut-arrow { display: inline-block; transition: transform 200ms cubic-bezier(.3,1.6,.5,1); }
-.cut-link:hover .cut-arrow, .cut-link:focus-visible .cut-arrow { transform: translate(3px, -3px); }
-.cutout :focus-visible { outline: 2px solid var(--lp-cutout-ink); outline-offset: 3px; }
-
-.cutout { grid-template-rows: auto auto auto 1fr auto; align-content: start; }
-
-
-@media (max-width: 899px) {
-  .lp .cut-body { columns: 1; }
-  .lp .cut-filler p { left: 18px; right: 18px; columns: 2; }
-  .lp .cut-filler-top { height: 58px; }
-  .lp .cut-filler-bottom { height: 66px; }
-  .cutout { padding: 76px 30px 84px; }
-  .lp .cut-body { text-align: left; hyphens: manual; }
-  .lp .cut-pub { font-size: clamp(2.3rem, 11vw, 3rem); }
-}
 
 /* WhatsApp or email versus ZeroTray, side by side. */
 .compare { display: grid; grid-template-columns: 1fr 1fr; margin-top: 48px; overflow: hidden; border: 1px solid var(--lp-line); border-radius: 16px; }
@@ -676,7 +609,7 @@ body:has(.lp) .legal-links, body:has(.lp) .legal-links a { color: var(--lp-muted
 }
 @media (max-width: 640px) {
   .lp-wrap { padding-inline: 20px; }
-  .lp-nav-row { gap: 8px; padding-right: 108px; }
+  .lp-nav-row { gap: 8px; padding-inline-end: 124px; }
   .lp-nav .lp-btn.small { display: none; }
   .lp-hero { padding-block: 48px 72px; gap: 48px; }
   .lp-section { padding-block: 72px; }
@@ -684,7 +617,7 @@ body:has(.lp) .legal-links, body:has(.lp) .legal-links a { color: var(--lp-muted
   .token-board li { grid-template-columns: 5rem 1fr; }
   .token-board b { font-size: 3.2rem; }
   .footer-cols { grid-template-columns: 1fr 1fr; }
-  body:has(.lp) .lang-bar { right: 12px; }
+  body:has(.lp) .lang-bar { inset-inline-end: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -702,95 +635,13 @@ body:has(.lp) .legal-links, body:has(.lp) .legal-links a { color: var(--lp-muted
   font-family: Georgia, 'Times New Roman', 'Noto Serif Devanagari', 'Noto Serif Tamil', serif;
   font-size: clamp(2.3rem, 4.1vw, 3.7rem); font-weight: 700; font-stretch: normal; line-height: 1.02; letter-spacing: -0.025em; text-wrap: balance;
 }
-.lp .hero-copy .lp-lede { font-size: 1.06rem; color: var(--lp-muted); max-width: 52ch; }
-.lp .hero-early { color: var(--lp-accent); font-weight: 600; text-underline-offset: 3px; }
+/* The hero's two buttons. */
+.hero-ctas { margin-top: 6px; }
 
-/* The Residue Inspector: a file list on a counter PC. Always the dark studio surface, whatever the mode. */
-.residue {
-  --r-bg: #10131a; --r-line: rgb(255 255 255 / 0.08); --r-ink: #eceef2; --r-muted: #9aa1ad; --r-bad: #ff7a6b; --r-good: var(--lp-go-bright);
-  display: grid; gap: 0; margin: 0; overflow: hidden; border: 1px solid var(--r-line); border-radius: 16px;
-  background: var(--r-bg); color: var(--r-ink); box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.55);
-}
-.residue-bar { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--r-line); background: rgb(255 255 255 / 0.03); }
-.residue-dots { display: inline-flex; gap: 6px; }
-.residue-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / 0.16); }
-.residue-root { font: 500 0.82rem ui-monospace, 'Cascadia Mono', Consolas, monospace; color: var(--r-muted); }
-.residue-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 14px 16px 4px; padding: 4px; border-radius: 10px; background: rgb(255 255 255 / 0.05); }
-.lp .residue-toggle button { min-height: 38px; border: 0; border-radius: 7px; background: none; color: var(--r-muted); font-family: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: background 200ms, color 200ms; }
-.lp .residue-toggle button[aria-checked='true'] { background: rgb(255 255 255 / 0.1); color: var(--r-ink); }
-.residue.is-clean .residue-toggle button[aria-checked='true'] { background: color-mix(in srgb, var(--r-good) 18%, transparent); color: var(--r-good); }
-.lp .residue-toggle button:focus-visible { outline: 2px solid var(--r-ink); outline-offset: 1px; }
-.lp .residue-toggle button { position: relative; overflow: hidden; }
-.residue-timer { position: absolute; left: 10px; right: 10px; bottom: 4px; height: 2px; border-radius: 2px; background: currentColor; opacity: 0.55; transform-origin: left; animation: residue-timer linear forwards; }
-@keyframes residue-timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .residue-timer { display: none; } }
-.residue-rows { display: grid; margin: 0; padding: 6px 16px 4px; list-style: none; }
-.residue-rows li {
-  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: 'i p s' '. t t'; column-gap: 12px; row-gap: 3px;
-  padding: 12px 0; border-bottom: 1px solid var(--r-line); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-}
-.residue-rows li:last-child { border-bottom: 0; }
-.residue-icon { grid-area: i; align-self: center; width: 14px; height: 17px; border-radius: 2px; background: var(--r-bad); transition: background 400ms, opacity 400ms; transition-delay: calc(var(--i) * 90ms); }
-.residue-path { grid-area: p; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.84rem; color: var(--r-ink); transition: color 400ms, opacity 400ms; transition-delay: calc(var(--i) * 90ms); }
-.residue-size { grid-area: s; font-size: 0.8rem; color: var(--r-muted); font-variant-numeric: tabular-nums; }
-.residue-state { grid-area: t; font-size: 0.74rem; font-weight: 600; letter-spacing: 0.02em; color: var(--r-bad); transition: color 400ms; transition-delay: calc(var(--i) * 90ms); }
-.residue.is-clean .residue-icon { background: transparent; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25); }
-.residue.is-clean .residue-path { color: var(--r-muted); text-decoration: line-through; text-decoration-color: rgb(255 255 255 / 0.3); }
-.residue.is-clean .residue-state { color: var(--r-good); }
-.lp .residue-sum { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; border-top: 1px solid var(--r-line); font-weight: 700; font-size: 0.95rem; max-width: none; color: var(--r-ink); }
-.residue-light { width: 9px; height: 9px; border-radius: 50%; background: var(--r-bad); box-shadow: 0 0 10px var(--r-bad); transition: background 400ms, box-shadow 400ms; }
-.residue.is-clean .residue-light { background: var(--r-good); box-shadow: 0 0 10px var(--r-good); }
-.lp .residue-note { padding: 0 16px 14px; font-size: 0.76rem; color: var(--r-muted); }
-@media (prefers-reduced-motion: reduce) { .residue * { transition: none !important; } }
-
-/* ---- Act 2: the notice board. Four clippings at a time, pinned on a slate board. ---- */
+/* ---- Act 2: the open newspaper (styles in landing/newspaper.css). ---- */
+/* Nothing on the page scrolls sideways; clip, unlike hidden, keeps the pinned newspaper sticky. */
+.lp { overflow-x: clip; }
 #why-it-matters.lp-section { padding-block: 40px 72px; scroll-margin-top: 72px; }
 #how-it-works, #for-print-shops { scroll-margin-top: 80px; }
 #how-it-works.lp-section { padding-block: 40px 64px; }
-.press { display: grid; gap: 28px; }
-.press-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px; }
 .lp .press-head h2 { font-size: clamp(2rem, 3.4vw, 3rem); }
-.board-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--lp-line); border-radius: 99px; }
-.lp .board-tab { min-height: 38px; padding: 0 16px; border: 0; border-radius: 99px; background: none; color: var(--lp-muted); font-family: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: background 200ms, color 200ms; }
-.lp .board-tab:hover { color: var(--lp-ink); }
-.lp .board-tab.on { background: var(--lp-ink); color: var(--lp-bg); }
-.lp .board-tab:focus-visible, .lp .board-next:focus-visible { outline: 2px solid var(--lp-accent); outline-offset: 2px; }
-.board {
-  scroll-margin-top: 76px; padding: clamp(14px, 2.4vw, 30px); border-radius: 20px;
-  background:
-    radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.035) 0.8px, transparent 1.2px) 0 0 / 7px 7px,
-    radial-gradient(120% 90% at 30% 10%, #2a2f38, #1b1f26 70%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), inset 0 20px 60px rgb(0 0 0 / 0.35);
-}
-.board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 's0 s1' 's2 s3'; gap: clamp(14px, 2vw, 26px) clamp(18px, 2.6vw, 36px); align-items: start; }
-/* During a swap the outgoing and incoming paper share a slot; the board clips them as they fly off its edges. */
-.board { position: relative; overflow: hidden; }
-.board-slot { will-change: transform; }
-.board-cue { display: flex; align-items: center; justify-content: center; width: 100%; gap: 8px; margin: 18px 0 0; font: 600 0.78rem ui-monospace, Consolas, monospace; letter-spacing: 0.04em; color: rgb(255 255 255 / 0.62); }
-.board-cue i { width: 7px; height: 7px; border-radius: 50%; background: rgb(255 255 255 / 0.22); transition: background 300ms; }
-.board-cue i.on { background: var(--season-bright); }
-/* Light mode: no slate board, the clippings sit on the page itself, and swapping papers fly out to the screen's edge
-   (the page clips sideways; clip, unlike hidden, keeps the pinned board sticky). */
-[data-mode='light'] .board { background: none; box-shadow: none; overflow: visible; }
-[data-mode='light'] .lp { overflow-x: clip; }
-[data-mode='light'] .board-cue { color: var(--lp-muted); }
-[data-mode='light'] .board-cue i { background: var(--lp-line-strong); }
-.board-slot { display: grid; rotate: var(--pin-tilt); }
-.board-slot .cutout { padding: 44px 30px 46px; gap: 8px; }
-.lp .board-slot .cut-filler p { left: 24px; right: 24px; }
-.lp .board-slot .cut-filler-top { height: 36px; }
-.lp .board-slot .cut-filler-bottom { height: 38px; }
-.lp .board-slot .cut-fix { font-size: 0.86rem; }
-.lp .board-slot .cut-body { columns: 2; font-size: 0.88rem; line-height: 1.28; }
-.lp .board-slot .cut-pub { font-size: clamp(1.5rem, 2.2vw, 2.1rem); }
-.lp .board-slot .cut-headline { font-size: clamp(1.05rem, 1.35vw, 1.25rem); }
-.lp .board-next { justify-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; border: 1px solid var(--lp-line-strong); border-radius: 99px; background: none; color: var(--lp-ink); font-family: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
-.lp .board-next:hover { background: var(--lp-ink); color: var(--lp-bg); }
-@media (max-width: 899px) {
-  .board-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 's0' 's1' 's2' 's3'; gap: 24px; }
-  .board-slot { rotate: none; }
-  .lp .board-slot .cut-body { columns: 1; }
-  .board-slot .cutout { padding: 62px 24px 68px; }
-  .lp .board-slot .cut-filler-top { height: 50px; }
-  .lp .board-slot .cut-filler-bottom { height: 56px; }
-}

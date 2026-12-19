@@ -65,7 +65,7 @@ export default function CustomerStatus() {
   useEffect(() => {
     if (!goingHome) return undefined;
     forgetSession(sid);
-    const timer = setTimeout(() => navigate('/send', { replace: true }), HOME_AFTER_MS);
+    const timer = setTimeout(() => navigate('/', { replace: true }), HOME_AFTER_MS);
     return () => clearTimeout(timer);
   }, [goingHome, sid, navigate]);
 

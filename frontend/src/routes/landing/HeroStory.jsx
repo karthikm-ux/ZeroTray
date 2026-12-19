@@ -7,7 +7,7 @@ import { motion } from 'motion/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n/index.jsx';
 import { useInView, useMedia, useReducedMotion } from './prefs.js';
-import { enableSound, play } from './sfx.js';
+import { armSound, enableSound, play, soundRunning } from './sfx.js';
 
 // Scene lengths in ms, and the sounds each cues as [sound, ms into the scene].
 const KEYS = Array.from({ length: 12 }, (_, i) => ['key', 2160 + i * 75]);
@@ -254,7 +254,14 @@ export default function HeroStory({ onCue }) {
   const reduced = useReducedMotion();
   const narrow = useMedia('(max-width: 640px)');
   const [hover, setHover] = useState(false);
-  const [sound, setSound] = useState(false);
+  // Sound is on unless the visitor turned it off before (remembered on this device).
+  const [sound, setSound] = useState(() => {
+    try {
+      return localStorage.getItem('zerotray.sound') !== 'off';
+    } catch {
+      return true;
+    }
+  });
   const [{ scene, t: ms }, setClock] = useState({ scene: 0, t: 0 });
   const clock = useRef({ scene: 0, elapsed: 0, shown: 0 });
   const soundRef = useRef(false);
@@ -307,9 +314,22 @@ export default function HeroStory({ onCue }) {
     onCue?.(scene === SCENES.length - 1);
   }, [scene, onCue]);
 
+  useEffect(() => (sound ? armSound() : undefined), [sound]);
+
   const toggleSound = () => {
+    // Shown as on but not heard yet (no interaction so far): this click starts it rather than turning it off.
+    if (sound && !soundRunning()) {
+      enableSound();
+      return;
+    }
     if (!sound && !enableSound()) return;
-    setSound((s) => !s);
+    const next = !sound;
+    setSound(next);
+    try {
+      localStorage.setItem('zerotray.sound', next ? 'on' : 'off');
+    } catch {
+      /* private mode: the choice lasts for this visit only */
+    }
   };
 
   // p(s, at): the story has reached scene s, at ms into it.

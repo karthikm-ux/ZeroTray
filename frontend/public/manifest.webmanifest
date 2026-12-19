@@ -2,7 +2,7 @@
   "name": "ZeroTray",
   "short_name": "ZeroTray",
   "description": "Zero-knowledge printing: encrypted on your phone, deleted after printing.",
-  "start_url": "/send",
+  "start_url": "/s",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0b0d12",

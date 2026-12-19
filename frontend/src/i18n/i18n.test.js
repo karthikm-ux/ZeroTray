@@ -2,8 +2,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import en from './en.js';
-import hi from './hi.js';
-import ta from './ta.js';
+import { LANGUAGES } from './index.jsx';
+
+// Every language file in this folder, by code.
+const FILES = import.meta.glob(['./*.js', '!./en.js', '!./*.test.js'], { eager: true, import: 'default' });
+const DICTS = Object.entries(FILES).map(([path, dict]) => [path.slice(2, -3), dict]);
 
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -15,10 +18,12 @@ function sourceFiles(dir) {
   });
 }
 
-test.each([
-  ['Hindi', hi],
-  ['Tamil', ta],
-])('%s has every English phrase, with the same placeholders', (_, dict) => {
+test('every language in the picker has a file, and every file is in the picker', () => {
+  const codes = LANGUAGES.map((l) => l.code).filter((c) => c !== 'en');
+  expect(DICTS.map(([code]) => code).sort()).toEqual([...codes].sort());
+});
+
+test.each(DICTS)('%s has every English phrase, with the same placeholders', (_, dict) => {
   expect(Object.keys(dict).sort()).toEqual(Object.keys(en).sort());
   for (const [key, text] of Object.entries(en)) {
     expect(placeholders(dict[key]), key).toEqual(placeholders(text));

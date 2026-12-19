@@ -1,11 +1,23 @@
 import { MotionConfig, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // The top-bar links with one pill behind them that glides to whatever you point at or tap, then settles on the
 // section you are reading.
 export default function NavPills({ links, label }) {
   const [hover, setHover] = useState(null);
   const [current, setCurrent] = useState(null);
+  // crowded: the links do not fit beside the buttons (long labels in some languages), so they hide.
+  const navRef = useRef(null);
+  const [crowded, setCrowded] = useState(false);
+  useEffect(() => {
+    const nav = navRef.current;
+    const check = () => setCrowded(nav.scrollWidth > nav.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(nav);
+    for (const a of nav.children) ro.observe(a);
+    return () => ro.disconnect();
+  }, [links]);
 
   useEffect(() => {
     const sections = links.map(([id]) => document.getElementById(id)).filter(Boolean);
@@ -24,7 +36,13 @@ export default function NavPills({ links, label }) {
   const lit = hover ?? current;
   return (
     <MotionConfig reducedMotion="user">
-      <nav className="lp-links" aria-label={label} onPointerLeave={() => setHover(null)}>
+      <nav
+        ref={navRef}
+        className={`lp-links${crowded ? ' crowded' : ''}`}
+        aria-label={label}
+        aria-hidden={crowded || undefined}
+        onPointerLeave={() => setHover(null)}
+      >
         {links.map(([id, text]) => (
           <a
             key={id}

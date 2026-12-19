@@ -1,0 +1,130 @@
+/* The open newspaper (Newspaper.jsx). Thin newsprint, square-cut, lying open on the page: a soft fold down the
+   middle and a faint crease across, where the paper was folded for delivery. Newsprint stays paper-coloured with dark
+   ink in light and dark mode, so a page always reads as print. */
+.np { display: grid; gap: 28px; }
+.np-stage { display: grid; gap: 18px; }
+/* Grid children may shrink below their content, so the scrolling icon row on phones stays inside the screen. */
+.np > *, .np-stage > *, .np-track { min-width: 0; }
+
+/* The report icons: one per report, the open pages lit. */
+.np-index { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.lp .np-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px 0 10px;
+  border: 1px solid var(--lp-line); border-radius: 99px; background: var(--lp-surface); color: var(--lp-muted);
+  font: 600 0.84rem/1 var(--lp-font); cursor: pointer; transition: background 200ms, color 200ms, border-color 200ms;
+}
+.np-chip svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.lp .np-chip:hover { color: var(--lp-ink); border-color: var(--lp-line-strong); }
+.lp .np-chip.on { background: var(--lp-ink); border-color: var(--lp-ink); color: var(--lp-bg); }
+.lp .np-chip:focus-visible, .lp .np-turn:focus-visible { outline: 2px solid var(--lp-accent); outline-offset: 2px; }
+
+/* The open paper: two pages either side of the fold, and the page that turns over them. Every layer sits in the same
+   grid row, so the spread is as tall as its tallest page. The pages always run left to right, whatever the script. */
+.np-book {
+  --np-paper: #ece8dc; --np-ink: #1d1c19; --np-rule: rgb(29 28 25 / 0.55);
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); direction: ltr;
+  perspective: 2600px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 22px 40px -26px rgb(0 0 0 / 0.5);
+}
+.np-book.one { grid-template-columns: minmax(0, 1fr); overflow: clip; }
+.np-slot, .np-leaf { grid-row: 1; min-width: 0; display: grid; }
+.np-l { grid-column: 1; }
+.np-r, .np-leaf { grid-column: 2; }
+.np-book.one .np-r, .np-book.one .np-leaf { grid-column: 1; }
+.np-leaf { position: relative; z-index: 3; transform-style: preserve-3d; transform-origin: left center; will-change: transform; }
+.np-face { grid-area: 1 / 1; position: relative; display: grid; min-width: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.np-back { transform: rotateY(180deg); }
+.np-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(20 15 5 / 0.45), rgb(20 15 5 / 0.1) 60%, rgb(20 15 5 / 0.22)); }
+.np-back .np-shade { background: linear-gradient(270deg, rgb(20 15 5 / 0.45), rgb(20 15 5 / 0.1) 60%, rgb(20 15 5 / 0.22)); }
+
+/* A page of newsprint: fibres, faint press dots, a crease across the middle, and light falling off into the fold. */
+.np-page {
+  position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; height: 100%; padding: 18px 26px 20px; overflow: hidden;
+  color: var(--np-ink);
+  background:
+    linear-gradient(180deg, transparent 49.6%, rgb(255 255 255 / 0.5) 49.8%, rgb(60 50 30 / 0.1) 50.1%, transparent 51.5%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .2 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(circle, rgb(40 30 10 / 0.03) 0.6px, transparent 1px) 0 0 / 4px 4px,
+    var(--np-paper);
+}
+[dir='rtl'] .np-page { direction: rtl; }
+/* The fold: each page darkens a little towards the middle of the spread. */
+.np-l .np-page, .np-back .np-page { box-shadow: inset -22px 0 24px -20px rgb(60 45 20 / 0.4); }
+.np-r .np-page, .np-front .np-page { box-shadow: inset 22px 0 24px -20px rgb(60 45 20 / 0.4); }
+.np-book.one .np-page { box-shadow: none; }
+
+/* Front page: the ears (edition and price), the paper's name between heavy rules, and its line about itself. */
+.np-masthead { display: grid; gap: 6px; text-align: center; }
+.lp .np-ears {
+  display: flex; justify-content: space-between; gap: 12px; max-width: none; margin: 0;
+  font: 600 0.68rem/1.3 Georgia, 'Times New Roman', serif; letter-spacing: 0.08em; text-transform: uppercase; color: inherit;
+}
+.lp .np-name {
+  max-width: none; margin: 0; padding: 4px 0 6px; border-block: 3px double var(--np-rule);
+  font: 700 clamp(2rem, 3.4vw, 3rem)/1 'Old English Text MT', 'UnifrakturMaguntia', Georgia, 'Times New Roman', serif; letter-spacing: 0.01em; color: inherit;
+}
+.lp .np-motto { max-width: none; margin: 0; font: italic 0.8rem/1.35 Georgia, 'Times New Roman', serif; color: inherit; opacity: 0.85; }
+
+/* Inside pages: page number, paper and section over a rule. */
+.lp .np-folio {
+  display: flex; justify-content: space-between; gap: 12px; max-width: none; margin: 0; padding-bottom: 5px; border-bottom: 2px solid var(--np-rule);
+  font: 600 0.7rem/1.3 Georgia, 'Times New Roman', serif; letter-spacing: 0.08em; text-transform: uppercase; color: inherit;
+}
+.np-folio-name { font-style: italic; text-transform: none; letter-spacing: 0; font-size: 0.85rem; }
+.lp .np-section {
+  align-self: flex-start; max-width: none; margin: 0; padding: 2px 8px; background: var(--np-ink); color: var(--np-paper);
+  font: 700 0.7rem/1.4 Georgia, 'Times New Roman', serif; letter-spacing: 0.08em; text-transform: uppercase;
+}
+
+/* A story. The second on a page is ruled off from the first. */
+.np-story { display: grid; gap: 5px; }
+.np-story + .np-story { padding-top: 12px; border-top: 1px solid var(--np-rule); }
+.lp .np-credit {
+  max-width: none; margin: 0; font: 0.68rem/1.3 Georgia, 'Times New Roman', serif; letter-spacing: 0.06em; text-transform: uppercase; color: inherit; opacity: 0.8;
+}
+.np-credit strong { font-weight: 700; }
+.lp .np-kicker { max-width: none; margin: 0; font: 700 0.72rem/1.3 Georgia, 'Times New Roman', serif; letter-spacing: 0.06em; text-transform: uppercase; color: #8c1d12; }
+.lp .np-headline {
+  margin: 0 0 4px; font: 700 clamp(1.1rem, 1.55vw, 1.4rem)/1.12 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+  letter-spacing: -0.005em; color: inherit; text-wrap: balance;
+}
+.np-story:first-of-type .np-headline { font-size: clamp(1.25rem, 1.9vw, 1.7rem); }
+
+/* The text in two ruled columns, justified like newsprint. */
+.np-cols { columns: 2; column-gap: 16px; column-rule: 1px solid rgb(29 28 25 / 0.25); }
+.lp .np-body {
+  max-width: none; margin: 0 0 8px; font: 0.9rem/1.36 'Times New Roman', Times, 'Liberation Serif', 'Noto Serif Devanagari', 'Noto Serif Tamil', serif;
+  color: inherit; text-align: justify; hyphens: auto;
+}
+.np-body::first-letter { float: left; margin: 0.06em 0.06em 0 0; font-size: 2.7em; font-weight: 700; line-height: 0.8; }
+.np-body mark { padding: 0 2px; background: rgb(250 204 21 / 0.35); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.lp .np-fix {
+  break-inside: avoid; max-width: none; margin: 0 0 8px; padding: 6px 8px; border: 1px solid var(--np-rule);
+  font: 0.8rem/1.4 var(--lp-font); color: inherit;
+}
+.np-fix strong { display: block; margin-bottom: 2px; font: 700 0.66rem Georgia, 'Times New Roman', serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.lp .np-link {
+  display: inline-block; font: italic 600 0.78rem Georgia, 'Times New Roman', serif; color: inherit; text-decoration: underline; text-underline-offset: 2px;
+}
+.lp .np-link:hover { text-decoration-thickness: 2px; }
+.lp .np-link:focus-visible { outline: 2px solid var(--np-ink); outline-offset: 2px; }
+.np-blank { padding: 0; }
+
+/* Turning pages by hand, and where you are. */
+.np-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.lp .np-turn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--lp-line-strong); border-radius: 99px;
+  background: none; color: var(--lp-ink); font: 600 0.9rem var(--lp-font); cursor: pointer; transition: background 200ms, color 200ms;
+}
+.lp .np-turn:hover:not(:disabled) { background: var(--lp-ink); color: var(--lp-bg); }
+.lp .np-turn:disabled { opacity: 0.35; cursor: default; }
+.lp .np-count { max-width: none; margin: 0; text-align: center; font: 600 0.8rem/1.4 ui-monospace, Consolas, monospace; color: var(--lp-muted); }
+
+@media (max-width: 899px) {
+  .np-page { padding: 16px 16px 18px; }
+  .np-index { flex-wrap: nowrap; justify-content: start; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+  .lp .np-chip { flex: none; }
+}
+@media (max-width: 480px) {
+  .np-cols { columns: 1; }
+  .lp .np-body { text-align: left; hyphens: manual; }
+}

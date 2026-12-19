@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { useT } from '../i18n/index.jsx';
 import MagneticButton from './landing/MagneticButton.jsx';
 import NavPills from './landing/NavPills.jsx';
-import Clippings from './landing/Clippings.jsx';
-import ResidueInspector from './landing/ResidueInspector.jsx';
+import Newspaper from './landing/Newspaper.jsx';
+import CounterStory from './landing/CounterStory.jsx';
 import { useReducedMotion } from './landing/prefs.js';
 import HeroStory from './landing/HeroStory.jsx';
 import JobFlow from './landing/JobFlow.jsx';
@@ -52,7 +52,7 @@ export default function Landing() {
             ]}
           />
           <ThemeControls />
-          <MagneticButton to="/send" className="small">
+          <MagneticButton to="/s" className="small">
             {t('lp.print')}
           </MagneticButton>
         </div>
@@ -66,28 +66,20 @@ export default function Landing() {
               <h1 className="hero-title">
                 <span>{t('lp.hero.q1')}</span> <span>{t('lp.hero.q2')}</span>
               </h1>
-              <p className="lp-lede">{t('lp.hero.sub')}</p>
-              <div className="lp-actions">
-                <MagneticButton href="#why-it-matters">
-                  {t('lp.hero.see')} <span aria-hidden="true">↓</span>
-                </MagneticButton>
-                <MagneticButton to="/send" variant="lp-ghost">
-                  {t('lp.hero.printNow')}
+              <div className="lp-actions hero-ctas">
+                <MagneticButton to="/s">{t('lp.hero.printNow')}</MagneticButton>
+                <MagneticButton to="/early" variant="lp-ghost">
+                  {t('lp.hero.pack')}
                 </MagneticButton>
               </div>
-              <p className="lp-note">
-                {t('lp.hero.micro')}{' '}
-                <Link to="/early" className="hero-early">
-                  {t('lp.hero.early')} <span aria-hidden="true">→</span>
-                </Link>
-              </p>
+              <p className="lp-note">{t('lp.hero.micro')}</p>
             </div>
-            <ResidueInspector />
+            <CounterStory />
           </div>
         </section>
 
         <section className="lp-wrap lp-section" id="why-it-matters" aria-labelledby="news-title">
-          <Clippings
+          <Newspaper
             head={
               <div className="press-head">
                 <p className="press-eyebrow">{t('lp.press.eyebrow')}</p>
@@ -105,22 +97,6 @@ export default function Landing() {
             <p>{t('lp.how.text')}</p>
           </div>
           <HeroStory />
-          <div className="ways" role="list">
-            <Link to="/send" className="way" role="listitem">
-              <span className="way-where">{t('lp.ways.shop')}</span>
-              <span className="way-text">{t('lp.ways.shopText')}</span>
-              <span className="way-go" aria-hidden="true">
-                /send
-              </span>
-            </Link>
-            <Link to="/early" className="way" role="listitem">
-              <span className="way-where">{t('lp.ways.early')}</span>
-              <span className="way-text">{t('lp.ways.earlyText')}</span>
-              <span className="way-go" aria-hidden="true">
-                /early
-              </span>
-            </Link>
-          </div>
         </section>
 
         <section className="shops-band" id="for-print-shops" aria-labelledby="shops-title">
@@ -168,7 +144,6 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
-            <p className="fine">{t('lp.t5.updates')}</p>
           </div>
         </section>
 
@@ -223,7 +198,7 @@ export default function Landing() {
           <h2 id="close-title">{t('lp.close.title')}</h2>
           <p>{t('lp.close.text')}</p>
           <div className="lp-actions">
-            <MagneticButton to="/send">{t('lp.close.shop')}</MagneticButton>
+            <MagneticButton to="/s">{t('lp.close.shop')}</MagneticButton>
             <MagneticButton to="/early" variant="lp-ghost">
               {t('lp.close.early')}
             </MagneticButton>
@@ -239,7 +214,6 @@ export default function Landing() {
           </div>
           <nav aria-label={t('lp.footer.customers')}>
             <h4>{t('lp.footer.customers')}</h4>
-            <Link to="/send">{t('lp.print')}</Link>
             <Link to="/s">{t('lp.scan')}</Link>
             <Link to="/early">{t('lp.pack')}</Link>
           </nav>
