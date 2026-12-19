@@ -1,50 +1,240 @@
 /*
-  ZeroTray theme tokens. Every colour, radius and shadow on the site comes from these variables, so a seasonal or
-  festival theme only has to define a new [data-theme='…'] block; src/theme/theme.js picks the active one.
-  Rules for any new theme:
-  - Text on --bg, --bg-surface and --bg-glass, and --cta-ink on --cta, must reach WCAG AA contrast (4.5:1).
+  ZeroTray theme tokens, shared by the website and the shop app. Two attributes on <html> drive everything:
+  - data-theme: the season (winter, diwali, onam, monsoon, holi). A season sets only its accent and surface tint.
+  - data-mode: light or dark. The mode builds every surface, ink, line and shadow from the season's values.
+  src/theme/theme.js sets both (public/boot.js does it before the first paint). :root carries winter + light so a
+  page with neither attribute still renders.
+  Rules for any new season:
+  - Text on every surface, and the CTA ink on the CTA, reach WCAG AA (4.5:1) in both modes.
   - --redact stays pure black: blacked-out areas are always solid #000, never tinted, blurred or themed.
+  - Neutral surfaces only: no navy, no indigo or violet glows. The season colour is the one accent.
 */
 
+/* ---------- Seasons: accent for light mode (deep), accent for dark mode (bright), and the two canvases. ---------- */
 :root,
 [data-theme='winter'] {
-  /* Winter: frost and snow surfaces, winter-night ink, glacier blue for links and focus, warm ember for the one
-     action that matters on each screen. */
-  --bg: #e9f1f6;
-  --bg-surface: #fbfdfe;
-  --bg-glass: rgb(251 253 254 / 0.78);
-  --bg-sunken: #dde8ef;
-  --bg-night: #0c2231;
-  --hero-gradient: radial-gradient(120% 70% at 85% -10%, #cfe2ee 0%, rgb(207 226 238 / 0) 60%),
-    linear-gradient(180deg, #dfeaf1 0%, #e9f1f6 55%);
+  --season-deep: #0369a1;
+  --season-bright: #38bdf8;
+  --season-snow: #f7f9fc;
+  --season-obsidian: #0b0d12;
+}
+[data-theme='diwali'] {
+  --season-deep: #b45309;
+  --season-bright: #f59e0b;
+  --season-snow: #faf6f0;
+  --season-obsidian: #100e0c;
+}
+[data-theme='onam'] {
+  --season-deep: #a16207;
+  --season-bright: #eab308;
+  --season-snow: #faf9f5;
+  --season-obsidian: #0b0f0d;
+}
+[data-theme='monsoon'] {
+  --season-deep: #0f766e;
+  --season-bright: #2dd4bf;
+  --season-snow: #f4f8f8;
+  --season-obsidian: #0b1012;
+}
+[data-theme='holi'] {
+  --season-deep: #be123c;
+  --season-bright: #f43f5e;
+  --season-snow: #faf5f7;
+  --season-obsidian: #0e0b0d;
+}
 
-  --ink: #0c2231;
-  --ink-on-night: #e7f0f6;
-  --muted: #49606f;
-  --muted-on-night: #a9bfcd;
-  --line: #c9d8e2;
+/* ---------- Light mode ---------- */
+:root,
+[data-mode='light'] {
+  color-scheme: light;
+  --accent: var(--season-deep);
+
+  /* Customer pages and the shop app */
+  --bg: var(--season-snow);
+  --bg-surface: #ffffff;
+  --bg-glass: rgb(255 255 255 / 0.82);
+  --bg-sunken: color-mix(in srgb, var(--season-snow), #14161b 5%);
+  --bg-night: var(--season-obsidian);
+  --hero-gradient: radial-gradient(110% 60% at 85% -10%, color-mix(in srgb, var(--accent) 9%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, var(--season-snow), var(--season-snow));
+  --ink: #14161b;
+  --ink-on-night: #eceef2;
+  --muted: #4d525c;
+  --muted-on-night: #a0a6b1;
+  --line: #dcdfe5;
   --line-glass: rgb(255 255 255 / 0.9);
-
-  --accent-primary: #1f6c93;
-  --accent-soft: #d6e7f1;
-  --cta: #f4b04a;
-  --cta-hover: #f7c16e;
-  --cta-ink: #1d1404;
-
+  --accent-primary: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--season-snow));
+  --cta: var(--accent);
+  --cta-hover: color-mix(in srgb, var(--accent), #000 14%);
+  --cta-ink: #ffffff;
   --danger: #b42318;
   --ok: #1c7c4b;
   --warn: #9a5306;
   --redact: #000;
-  --focus: #1f6c93;
+  --focus: var(--accent);
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 18px 40px -26px rgb(20 22 27 / 0.32);
+  --shadow-cta: 0 8px 18px -10px color-mix(in srgb, var(--accent) 60%, transparent);
 
   --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil',
     sans-serif;
   --font-code: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
-
   --radius-panel: 22px;
   --radius-control: 12px;
   --radius-chip: 8px;
-  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 18px 40px -24px rgb(12 34 49 / 0.35);
-  --shadow-cta: 0 1px 0 rgb(255 255 255 / 0.55) inset, 0 8px 18px -10px rgb(161 92 7 / 0.65);
+
+  /* Landing page (--lp-*) */
+  --lp-bg: var(--season-snow);
+  --lp-mesh: none;
+  --lp-surface: #ffffff;
+  --lp-surface-glass: color-mix(in srgb, var(--season-snow) 97%, transparent);
+  --lp-elevated: #ffffff;
+  --lp-line: #dcdfe5;
+  --lp-line-strong: #b3b8c2;
+  --lp-ink: #14161b;
+  --lp-muted: #4d525c;
+  --lp-accent: var(--accent);
+  --lp-accent-soft: color-mix(in srgb, var(--accent) 11%, var(--season-snow));
+  --lp-cta: var(--accent);
+  --lp-cta-hover: color-mix(in srgb, var(--accent), #000 14%);
+  --lp-cta-ink: #ffffff;
+  --lp-cta-ring: none;
+  --lp-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+  --lp-sheen: rgb(255 255 255 / 0.5);
+  --lp-paper: #ffffff;
+  --lp-paper-line: #e0e2e7;
+  --lp-sleeve: rgb(230 232 236 / 0.55);
+  --lp-sleeve-edge: rgb(255 255 255 / 0.8);
+  --lp-night: #111319;
+  --lp-night-ink: #f2f3f5;
+  --lp-night-muted: #a7acb6;
+  --lp-particle: color-mix(in srgb, var(--accent) 55%, #9aa0aa);
+  --lp-shadow-1: 0 1px 2px rgb(20 22 27 / 0.08);
+  --lp-shadow-2: 0 1px 2px rgb(20 22 27 / 0.06), 0 10px 24px -14px rgb(20 22 27 / 0.28);
+  --lp-shadow-3: 0 2px 4px rgb(20 22 27 / 0.06), 0 34px 60px -30px rgb(20 22 27 / 0.42);
+}
+
+/* ---------- Dark mode: neutral obsidian, light ink ---------- */
+[data-mode='dark'] {
+  color-scheme: dark;
+  --accent: var(--season-bright);
+
+  --bg: var(--season-obsidian);
+  --bg-surface: color-mix(in srgb, var(--season-obsidian), #fff 5%);
+  --bg-glass: color-mix(in srgb, var(--season-obsidian) 84%, transparent);
+  --bg-sunken: color-mix(in srgb, var(--season-obsidian), #000 35%);
+  --bg-night: #050608;
+  --hero-gradient: radial-gradient(110% 60% at 85% -10%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, var(--season-obsidian), var(--season-obsidian));
+  --ink: #eceef2;
+  --ink-on-night: #0b0d12; /* text on an --ink background */
+  --muted: #a0a6b1;
+  --muted-on-night: #a0a6b1;
+  --line: color-mix(in srgb, var(--season-obsidian), #fff 13%);
+  --line-glass: rgb(255 255 255 / 0.08);
+  --accent-primary: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--season-obsidian));
+  --cta: var(--accent);
+  --cta-hover: color-mix(in srgb, var(--accent), #fff 18%);
+  --cta-ink: var(--season-obsidian);
+  --danger: #ff8a7d;
+  --ok: #4fcf8e;
+  --warn: #f2ad5b;
+  --focus: var(--accent);
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -24px rgb(0 0 0 / 0.75);
+  --shadow-cta: 0 8px 18px -10px rgb(0 0 0 / 0.6);
+
+  --lp-bg: var(--season-obsidian);
+  --lp-mesh: radial-gradient(60% 45% at 85% 0%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 70%);
+  --lp-surface: color-mix(in srgb, var(--season-obsidian), #fff 5%);
+  --lp-surface-glass: color-mix(in srgb, var(--season-obsidian) 97%, transparent);
+  --lp-elevated: color-mix(in srgb, var(--season-obsidian), #fff 8%);
+  --lp-line: color-mix(in srgb, var(--season-obsidian), #fff 12%);
+  --lp-line-strong: color-mix(in srgb, var(--season-obsidian), #fff 24%);
+  --lp-ink: #eceef2;
+  --lp-muted: #a0a6b1;
+  --lp-accent: var(--accent);
+  --lp-accent-soft: color-mix(in srgb, var(--accent) 15%, var(--season-obsidian));
+  --lp-cta: var(--accent);
+  --lp-cta-hover: color-mix(in srgb, var(--accent), #fff 18%);
+  --lp-cta-ink: var(--season-obsidian);
+  --lp-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+  --lp-sheen: rgb(255 255 255 / 0.06);
+  --lp-paper: #f4f3ef;
+  --lp-paper-line: #d9d8d3;
+  --lp-sleeve: rgb(30 33 40 / 0.55);
+  --lp-sleeve-edge: rgb(255 255 255 / 0.12);
+  --lp-night: #050608;
+  --lp-night-ink: #f2f3f5;
+  --lp-night-muted: #a7acb6;
+  --lp-particle: color-mix(in srgb, var(--accent) 60%, #6b717c);
+  --lp-shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --lp-shadow-2: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 10px 28px -12px rgb(0 0 0 / 0.65);
+  --lp-shadow-3: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 34px 70px -28px rgb(0 0 0 / 0.8);
+}
+
+/* ---------- The same in every season and mode ---------- */
+:root {
+  /* Physical paper: newsprint clippings, dark ink, the red print watermark. */
+  --lp-stamp: #ff6b4a; /* token numbers on the dark --lp-night band */
+  --lp-newsprint: #eeebe2;
+  --lp-newsprint-ink: #1f1d1a;
+  --lp-newsprint-link: #23211d;
+  --lp-cutout: #e9e6dd;
+  --lp-cutout-ink: #1a1917;
+  --lp-cutout-rim: #f8f7f3;
+  --lp-watermark: #b3261e;
+  --lp-grain: 0;
+  --lp-particle-mode: frost;
+
+  /* The story stage: a neutral obsidian studio with light devices, lit by the season's accent. The device
+     screens use the app's own light colours so each one reads clearly against the desk. */
+  --lp-studio: #10131a;
+  --lp-studio-ink: #eceef2;
+  --lp-studio-line: rgb(236 238 242 / 0.14);
+  --lp-studio-glow: color-mix(in srgb, var(--season-bright) 20%, transparent);
+  --lp-studio-glow-2: rgb(255 150 110 / 0.08);
+  --lp-studio-veil: rgb(16 19 26 / 0.9);
+  --lp-studio-shadow: rgb(2 3 6 / 0.65);
+  --lp-desk: #1d222c;
+  --lp-desk-edge: rgb(255 255 255 / 0.09);
+  --lp-desk-back: #151922;
+  --lp-desk-front: #272d39;
+  --lp-bokeh-1: color-mix(in srgb, var(--season-bright) 30%, transparent);
+  --lp-bokeh-2: rgb(255 150 120 / 0.16);
+  --lp-bokeh-3: rgb(120 210 190 / 0.14);
+  --lp-device: #eceef1;
+  --lp-device-2: #c5c9d1;
+  --lp-device-3: #aaaeb7;
+  --lp-device-4: #8b909a;
+  --lp-device-5: #e0e2e7;
+  --lp-device-edge: rgb(255 255 255 / 0.85);
+  --lp-printer-tray: #2b2e36;
+  --lp-printer-tray-2: #3b3f49;
+  --lp-printer-panel: #353943;
+  --lp-printer-panel-2: #262930;
+  --lp-phone: #3b3f48;
+  --lp-phone-2: #181a20;
+  --lp-phone-edge: #5b606b;
+  --lp-app-bg: #f3f4f6;
+  --lp-app-bg-2: #eceef1;
+  --lp-app-card: #ffffff;
+  --lp-app-ink: #14161b;
+  --lp-app-muted: #5b606b;
+  --lp-app-line: #e2e4e9;
+  --lp-app-line-2: #c9cdd5;
+  --lp-app-blue: var(--season-deep);
+  --lp-app-blue-soft: color-mix(in srgb, var(--season-deep) 12%, #fff);
+  --lp-app-on-blue: #ffffff;
+  --lp-app-shadow: rgb(20 22 27 / 0.1);
+  --lp-app-shadow-2: rgb(20 22 27 / 0.28);
+  --lp-app-scrim: rgb(20 22 27 / 0.35);
+  --lp-danger: #c4352b;
+  --lp-danger-soft: #fbe5e3;
+  --lp-stamp-ink: #c8461f;
+  --lp-go: #158a58;
+  --lp-go-soft: rgb(21 138 88 / 0.18);
+  --lp-go-bright: #3ee39a;
+  --lp-go-glow: rgb(62 227 154 / 0.55);
 }

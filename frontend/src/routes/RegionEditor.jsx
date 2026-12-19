@@ -5,11 +5,13 @@ import { destroyCanvas, renderPageToCanvas } from '../pdf/render.js';
 // Aadhaar, PAN, Email and IFSC read the same in every language; the rest are translated.
 const TRANSLATED_KINDS = ['Manual', 'Phone', 'Account'];
 
-function PagePreview({ doc, pageNum, regions, onChange }) {
+function PagePreview({ doc, pageNum, regions, onChange, marking }) {
   const t = useT();
   const kindName = (kind) => (TRANSLATED_KINDS.includes(kind) ? t(`region.kind.${kind}`) : kind);
   const holder = useRef(null);
   const [drag, setDrag] = useState(null);
+  // The box whose × is showing. One at a time, so the buttons don't cover a busy page.
+  const [picked, setPicked] = useState(null);
 
   useEffect(() => {
     let canvas;
@@ -32,6 +34,11 @@ function PagePreview({ doc, pageNum, regions, onChange }) {
   };
   const onDown = (e) => {
     if (e.target.closest('.region-remove')) return;
+    const box = e.target.closest('.region');
+    if (box) return setPicked(Number(box.dataset.index));
+    setPicked(null);
+    // A finger scrolls the page unless marking is on; a mouse or pen always draws.
+    if (e.pointerType === 'touch' && !marking) return;
     holder.current.setPointerCapture(e.pointerId);
     const p = point(e);
     setDrag({ from: p, to: p });
@@ -53,9 +60,12 @@ function PagePreview({ doc, pageNum, regions, onChange }) {
     <figure className="page-preview">
       <div ref={holder} className="page-holder" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         {regions.map((r, i) => (
-          <div key={i} className={`region region-${r.kind === 'Manual' ? 'manual' : 'auto'}`} style={style(r.box)}>
+          <div key={i} data-index={i} className={`region region-${r.kind === 'Manual' ? 'manual' : 'auto'}${picked === i ? ' picked' : ''}`} style={style(r.box)}>
             <span className="region-label">{kindName(r.kind)}</span>
-            <button type="button" className="region-remove" aria-label={t('region.remove', { kind: kindName(r.kind) })} onClick={() => onChange(regions.filter((_, j) => j !== i))}>
+            <button type="button" className="region-remove" aria-label={t('region.remove', { kind: kindName(r.kind) })} onClick={() => {
+                setPicked(null);
+                onChange(regions.filter((_, j) => j !== i));
+              }}>
               ×
             </button>
           </div>
@@ -68,10 +78,34 @@ function PagePreview({ doc, pageNum, regions, onChange }) {
 }
 
 export default function RegionEditor({ doc, pages, regions, onChange }) {
+  const t = useT();
+  const [marking, setMarking] = useState(false);
+  const [history, setHistory] = useState([]);
+  const change = (next) => {
+    setHistory((h) => [...h.slice(-19), regions]);
+    onChange(next);
+  };
+  const undo = () => {
+    onChange(history.at(-1));
+    setHistory((h) => h.slice(0, -1));
+  };
   return (
-    <div className="region-editor">
+    <div className={`region-editor${marking ? ' marking' : ''}`}>
+      <div className="region-tools">
+        <button type="button" className={marking ? 'tool on' : 'tool'} aria-pressed={marking} onClick={() => setMarking((m) => !m)}>
+          {t('region.mark')}
+        </button>
+        <button type="button" className="tool" onClick={undo} disabled={!history.length}>
+          {t('region.undo')}
+        </button>
+      </div>
+      {marking && (
+        <p className="hint" role="status">
+          {t('region.marking')}
+        </p>
+      )}
       {pages.map((p) => (
-        <PagePreview key={p} doc={doc} pageNum={p} regions={regions[p] || []} onChange={(next) => onChange({ ...regions, [p]: next })} />
+        <PagePreview key={p} doc={doc} pageNum={p} marking={marking} regions={regions[p] || []} onChange={(next) => change({ ...regions, [p]: next })} />
       ))}
     </div>
   );

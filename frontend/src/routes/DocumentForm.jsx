@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { packEnvelope } from '../crypto/envelope.js';
 import { zero } from '../crypto/zfpv.js';
 import { detectRegions } from '../detect/textLayer.js';
-import { useT } from '../i18n/index.jsx';
+import { pageCount, useT } from '../i18n/index.jsx';
 import { explain } from '../lib/send.js';
+import { sampleFile } from '../lib/sample.js';
 import { filesToPdf } from '../lib/toPdf.js';
 import { openPdf, parsePageRange } from '../pdf/render.js';
 import PrintSettings, { DEFAULT_SETTINGS } from './PrintSettings.jsx';
@@ -13,13 +14,20 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 50;
 const round = (v) => Math.round(v * 1e4) / 1e4;
 
-export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
+// onStage (optional) hears where the customer is, for the security rail: { doc, marks, locking }.
+export default function DocumentForm({ submitLabel, onEnvelope, disabled, onStage }) {
   const t = useT();
   const [pdf, setPdf] = useState(null);
   const [regions, setRegions] = useState({});
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [locking, setLocking] = useState(false);
+  const marks = Object.values(regions).flat().length;
+
+  useEffect(() => {
+    onStage?.({ doc: Boolean(pdf), marks, locking });
+  }, [pdf, marks, locking, onStage]);
 
   useEffect(
     () => () => {
@@ -77,10 +85,13 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       watermark: add_watermark ? watermark.trim().toUpperCase() : null,
       regions: Object.fromEntries(Object.entries(regions).map(([p, rs]) => [p, rs.map((r) => r.box.map(round))])),
     };
+    setLocking(true);
     try {
       await onEnvelope(packEnvelope(meta, pdf.bytes), meta);
     } catch (err) {
       setError(explain(err));
+    } finally {
+      setLocking(false);
     }
   }
 
@@ -90,7 +101,8 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
       {!pdf && (
         <section className="card">
           <label className="file-pick">
-            <span>{t('form.choose')}</span>
+            <span className="file-pick-title">{t('form.choose')}</span>
+            <span className="file-pick-hint">{t('form.joinHint')}</span>
             <input
               type="file"
               multiple
@@ -99,29 +111,35 @@ export default function DocumentForm({ submitLabel, onEnvelope, disabled }) {
               disabled={!!busy}
             />
           </label>
-          <p className="hint">{t('form.joinHint')}</p>
+          <button type="button" className="sample-try" disabled={!!busy} onClick={async () => loadFiles([await sampleFile()])}>
+            {t('form.sample')}
+          </button>
         </section>
       )}
       {pdf && (
-        <form className="card" onSubmit={submit}>
-          <div className="form-head">
-            <h2>{t('form.checkBoxes')}</h2>
+        <form className="document-form" onSubmit={submit}>
+          <section className="card doc-bar">
+            <strong>{pageCount(pdf.doc.numPages)}</strong>
             <button type="button" className="secondary" onClick={changeDocument} disabled={!!busy}>
               {t('form.change')}
             </button>
-          </div>
-          <p className="hint">
-            {found ? t('form.found', { n: found }) : t('form.noneFound')}
-          </p>
-          <RegionEditor doc={pdf.doc} pages={Array.from({ length: pdf.doc.numPages }, (_, i) => i + 1)} regions={regions} onChange={setRegions} />
+          </section>
+          <section className="card">
+            <h2>{t('form.checkBoxes')}</h2>
+            <p className="hint">{found ? t('form.found', { n: found }) : t('form.noneFound')}</p>
+            <RegionEditor doc={pdf.doc} pages={Array.from({ length: pdf.doc.numPages }, (_, i) => i + 1)} regions={regions} onChange={setRegions} />
+          </section>
           <PrintSettings settings={settings} onChange={setSettings} />
-          <button type="submit" className="primary big" disabled={disabled}>
-            {submitLabel}
-          </button>
+          <div className="send-bar">
+            {error && <p className="error">{error}</p>}
+            <button type="submit" className="primary big" disabled={disabled}>
+              {submitLabel}
+            </button>
+          </div>
         </form>
       )}
       {busy && <p className="busy">{busy}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && !pdf && <p className="error">{error}</p>}
     </>
   );
 }

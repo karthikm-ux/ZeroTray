@@ -84,7 +84,9 @@ web() {
     return 1
   fi
   api=$(output ApiUrl) blobs=$(output BlobOrigin) url=$(output WebUrl) releases=$(releases_url)
-  (cd "$ROOT/frontend" && VITE_API_BASE_URL=$api VITE_BLOB_ORIGIN=$blobs VITE_INSTALLER_URL=$releases/ZeroTray-Setup.exe npx vite build --outDir "$WORK/web")
+  # The landing page is then pre-rendered into index.html (scripts/prerender.mjs), with the same settings.
+  (cd "$ROOT/frontend" && export VITE_API_BASE_URL=$api VITE_BLOB_ORIGIN=$blobs VITE_INSTALLER_URL=$releases/ZeroTray-Setup.exe VITE_SITE_URL=$url &&
+    npx vite build --outDir "$WORK/web" && node scripts/prerender.mjs "$WORK/web")
   publish app "$WORK/web"
   echo "Web app: $url"
 }

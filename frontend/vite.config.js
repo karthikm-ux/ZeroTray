@@ -23,6 +23,11 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
+        // Absolute links in index.html (canonical, link-preview image). Empty locally, which leaves them site-relative.
+        name: 'site-url',
+        transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', (env.VITE_SITE_URL || '').replace(/\/$/, '')),
+      },
+      {
         name: 'inject-csp',
         apply: 'build',
         transformIndexHtml: (html) =>

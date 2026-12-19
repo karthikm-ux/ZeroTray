@@ -1,7 +1,7 @@
-const SHELL = 'zerotray-shell-v2';
+const SHELL = 'zerotray-shell-v3';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/index.html', '/icon.svg', '/manifest.webmanifest'])));
+  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/index.html', '/favicon.png', '/logo.png', '/manifest.webmanifest'])));
   self.skipWaiting();
 });
 

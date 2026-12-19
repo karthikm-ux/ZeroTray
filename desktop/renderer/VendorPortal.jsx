@@ -10,6 +10,8 @@ import { explain } from './lib/messages.js';
 import { QrKeys } from './lib/qrKeys.js';
 import { vendorApi } from './lib/vendorApi.js';
 import VendorSession from './VendorSession.jsx';
+import logo from './assets/logo.png';
+import ThemeControls from '../../frontend/src/theme/ThemeControls.jsx';
 
 // Checks for jobs every 2.5 s while customers are active, and every 10 s when the shop is quiet, which cuts the
 // relay's requests about four-fold for a shop that keeps the app open all day.
@@ -83,7 +85,15 @@ function ResetPassword({ initialEmail, onBack }) {
       </p>
       <label>
         Code from the email
-        <input required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
+        <input
+          required
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d{6}"
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
       </label>
       <label>
         New password
@@ -150,7 +160,8 @@ function Login({ notice: initialNotice = '', settings, onSettings, onDone }) {
         }
       }}
     >
-      <h2>
+      <h2 className="brand-title">
+        <img src={logo} alt="" width="40" height="40" />
         ZeroTray print terminal <span className="app-version">v{settings.version}</span>
       </h2>
       <label>
@@ -164,7 +175,14 @@ function Login({ notice: initialNotice = '', settings, onSettings, onDone }) {
       {mustChange && (
         <label>
           New password
-          <input required type="password" autoComplete="new-password" minLength={12} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+          <input
+            required
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
           <span className="hint">{PASSWORD_HINT}</span>
         </label>
       )}
@@ -197,24 +215,65 @@ function Login({ notice: initialNotice = '', settings, onSettings, onDone }) {
   );
 }
 
-function QrPanel({ qr, image, url, fingerprint }) {
+// The counter's QR dock. The code always sits on a white plate so it scans in dark mode too. The bar shows how long
+// this one-time key has left before the app makes a new one.
+function QrPanel({ qr, image, url, fingerprint, update }) {
   const [now, setNow] = useState(Date.now() / 1000);
+  const life = useRef({ id: null, total: 1 });
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() / 1000), 1000);
     return () => clearInterval(t);
   }, []);
-  if (!qr) return <section className="qr-panel">Preparing a fresh QR…</section>;
+  if (!qr) return <section className="qr-dock">Preparing a fresh QR…</section>;
+  const left = Math.max(0, Math.round(qr.expires_at - now));
+  if (life.current.id !== qr.shop_session_id) life.current = { id: qr.shop_session_id, total: Math.max(left, 1) };
   return (
-    <section className="qr-panel">
-      <img src={image} data-qr-url={url} alt="Scan to send a document to this shop" />
-      <div className="pairing-label">Customer’s phone must show</div>
-      <div className="pairing-tag">{qr.pairing_tag}</div>
-      <div className="hint">This is also the shop code to type</div>
-      <div className="shop-name">{qr.shop_name}</div>
-      <div className="pairing-label">Key check, if typed</div>
-      <div className="fingerprint">{fingerprint}</div>
-      <div className="hint">New code in {Math.max(0, Math.round(qr.expires_at - now))}s · single use</div>
+    <section className="qr-dock">
+      <div className="qr-plate">
+        <img src={image} data-qr-url={url} alt="Scan to send a document to this shop" />
+      </div>
+      <div className="qr-code-row">
+        <div className="pairing-label">Shop code · the customer’s phone shows the same</div>
+        <div className="pairing-tag">{qr.pairing_tag}</div>
+        <div className="qr-fp">
+          <span className="pairing-label">Key check</span> <span className="fingerprint">{fingerprint}</span>
+        </div>
+      </div>
+      <div className="qr-life" aria-hidden="true">
+        <i style={{ width: `${Math.min(100, (left / life.current.total) * 100)}%` }} />
+      </div>
+      <div className="hint">New one-time key in {left}s · each QR works once</div>
+      <ul className="posture">
+        <li>Decrypts in memory</li>
+        <li>Never saves the file</li>
+        <li>{update ? `Update ${update} ready` : 'Updates install themselves'}</li>
+      </ul>
     </section>
+  );
+}
+
+// Which printer is ready, from the same list the print dialog uses (PDF, XPS, OneNote and fax printers are left out).
+function PrinterGuard({ saved }) {
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    window.zerotray
+      .printers()
+      .then((list) => {
+        const usable = list.filter((p) => !p.keepsCopies);
+        const pick = usable.find((p) => p.name === saved) ?? (usable.length === 1 ? usable[0] : null);
+        setInfo(
+          pick
+            ? { text: pick.problem ? `${pick.displayName}: ${pick.problem}` : `${pick.displayName} ready`, ok: !pick.problem }
+            : { text: usable.length ? `${usable.length} printers ready` : 'No printer found', ok: usable.length > 0 },
+        );
+      })
+      .catch(() => setInfo({ text: 'Printer list unavailable', ok: false }));
+  }, [saved]);
+  if (!info) return <span className="guard">Checking printers…</span>;
+  return (
+    <span className={`guard${info.ok ? '' : ' warn'}`}>
+      <b>{info.text}</b> · PDF and XPS printers hidden
+    </span>
   );
 }
 
@@ -244,25 +303,32 @@ export default function VendorPortal({ initialSettings }) {
     setSignedIn(false);
   }, []);
 
-  const rotate = useCallback(async (reset = false) => {
-    if (rotating.current) return;
-    rotating.current = true;
-    try {
-      const pair = await generateEphemeralECDH();
-      const pub = await exportRawPublicKey(pair.publicKey);
-      const next = await vendorApi.openQr(b64url(pub), reset);
-      keys.current.add(next.shop_session_id, pair.privateKey, pub, next.expires_at);
-      setQr(next);
-      const url = qrUrl(settings.web, next, pub);
-      setQrImage({ src: await QRCode.toDataURL(url, { width: 520, margin: 1, errorCorrectionLevel: 'M' }), url, fingerprint: await keyFingerprint(pub) });
-      setError('');
-    } catch (e) {
-      if (e.status === 401 || e.message === 'vendor_disabled') signOutBecause(e);
-      setError(`Could not show a new QR code. ${explain(e)}`);
-    } finally {
-      rotating.current = false;
-    }
-  }, [settings.web, signOutBecause]);
+  const rotate = useCallback(
+    async (reset = false) => {
+      if (rotating.current) return;
+      rotating.current = true;
+      try {
+        const pair = await generateEphemeralECDH();
+        const pub = await exportRawPublicKey(pair.publicKey);
+        const next = await vendorApi.openQr(b64url(pub), reset);
+        keys.current.add(next.shop_session_id, pair.privateKey, pub, next.expires_at);
+        setQr(next);
+        const url = qrUrl(settings.web, next, pub);
+        setQrImage({
+          src: await QRCode.toDataURL(url, { width: 520, margin: 1, errorCorrectionLevel: 'M' }),
+          url,
+          fingerprint: await keyFingerprint(pub),
+        });
+        setError('');
+      } catch (e) {
+        if (e.status === 401 || e.message === 'vendor_disabled') signOutBecause(e);
+        setError(`Could not show a new QR code. ${explain(e)}`);
+      } finally {
+        rotating.current = false;
+      }
+    },
+    [settings.web, signOutBecause],
+  );
 
   useEffect(() => {
     window.zerotray.updateReady().then(setUpdate);
@@ -379,6 +445,7 @@ export default function VendorPortal({ initialSettings }) {
   if (!signedIn) {
     return (
       <main className="vendor">
+        <ThemeControls className="compact login-tc" />
         {update && <p className="update-note">Installing ZeroTray {update}. The app will reopen in a moment.</p>}
         <Login
           notice={signedOutBecause}
@@ -397,29 +464,45 @@ export default function VendorPortal({ initialSettings }) {
   return (
     <main className="vendor" onContextMenu={(e) => e.preventDefault()}>
       <header className="vendor-bar">
-        <strong>ZeroTray · {qr?.shop_name ?? '…'}</strong>
-        <span className="app-version">v{settings.version}</span>
-        <span className={qr && !offline ? 'online' : 'offline'}>{offline ? 'OFFLINE — RETRYING' : qr ? 'ONLINE — READY FOR JOBS' : 'CONNECTING'}</span>
-        {update && !claim && jobs.length === 0 && (
-          <button className="update" onClick={() => window.zerotray.installUpdate()}>
-            Restart to update to {update}
-          </button>
-        )}
-        {update && (claim || jobs.length > 0) && <span className="hint">Update {update} waits until no jobs are open or waiting.</span>}
-        {update && !claim && jobs.length === 0 && <span className="hint">Installs by itself when you sign out or close ZeroTray.</span>}
-        {!claim && (
-          <button
-            className="link"
-            onClick={() => {
-              authToken.clear();
-              keys.current.clear();
-              setSignedIn(false);
-            }}
-          >
-            Sign out
-          </button>
-        )}
+        <div className="bar-left">
+          <strong className="brand-title">
+            <img src={logo} alt="" width="26" height="26" />
+            {qr?.shop_name ?? 'ZeroTray'}
+          </strong>
+          <span className={`status-pill ${qr && !offline ? 'online' : 'offline'}`}>
+            <i aria-hidden="true" />
+            {offline ? 'Offline · retrying' : qr ? 'Online' : 'Connecting'}
+          </span>
+        </div>
+        <PrinterGuard saved={settings.printer} />
+        <div className="bar-right">
+          <ThemeControls className="compact vendor-tc" />
+          <span className="app-version">v{settings.version}</span>
+          {!claim && (
+            <button
+              className="link"
+              onClick={() => {
+                authToken.clear();
+                keys.current.clear();
+                setSignedIn(false);
+              }}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
       </header>
+      {update && (
+        <div className="update-row">
+          {!claim && jobs.length === 0 && (
+            <button className="update" onClick={() => window.zerotray.installUpdate()}>
+              Restart to update to {update}
+            </button>
+          )}
+          {(claim || jobs.length > 0) && <span className="hint">Update {update} waits until no jobs are open or waiting.</span>}
+          {!claim && jobs.length === 0 && <span className="hint">Installs by itself when you sign out or close ZeroTray.</span>}
+        </div>
+      )}
       {offline && <p className="error">{offline}</p>}
       {error && <p className="error">{error}</p>}
       {notice && (
@@ -428,31 +511,44 @@ export default function VendorPortal({ initialSettings }) {
         </p>
       )}
       {claim ? (
-        <VendorSession
-          key={claim.session_id}
-          claim={claim}
-          lastPrinter={settings.printer}
-          onClosed={closeJob}
-          onPrinted={trackPrint}
-        />
+        <VendorSession key={claim.session_id} claim={claim} lastPrinter={settings.printer} onClosed={closeJob} onPrinted={trackPrint} />
       ) : (
         <div className="vendor-home">
-          <QrPanel qr={qr} image={qrImage.src} url={qrImage.url} fingerprint={qrImage.fingerprint} />
-          <section className="queue">
-            {jobs.length === 0 && <p className="empty">No jobs yet. Customers scan the QR to send one.</p>}
+          <QrPanel qr={qr} image={qrImage.src} url={qrImage.url} fingerprint={qrImage.fingerprint} update={update} />
+          <section className="queue" aria-labelledby="queue-title">
+            <header className="queue-head">
+              <h2 id="queue-title">Live print queue</h2>
+              <span className="queue-count">{jobs.length}</span>
+            </header>
+            {jobs.length === 0 && (
+              <div className="empty">
+                <strong>Ready for customers.</strong>
+                <span>Customers scan the QR on the left to send a job. It appears here with its token number.</span>
+              </div>
+            )}
             {jobs.map((j) => (
-              <article key={j.session_id} className="job-card">
-                <div className="counter-tag">#{j.counter_tag}</div>
-                <div className="job-meta">
-                  {j.pages} {j.pages === 1 ? 'Page' : 'Pages'} • A4 • {j.color_mode === 'bw' ? 'B&W' : 'COLOUR'} • {j.privacy_mode === 'full_blind' ? 'FULL BLIND' : 'SAFE PREVIEW'}
-                  {j.copies > 1 && ` • ${j.copies} COPIES`}
-                  {j.duplex && ' • DOUBLE-SIDED'}
+              <article key={j.session_id} className="ticket">
+                <div className="ticket-stub">
+                  <div className="counter-tag">#{j.counter_tag}</div>
+                  <span className="job-state">Waiting</span>
                 </div>
+                <ul className="job-specs">
+                  <li>
+                    {j.pages} {j.pages === 1 ? 'page' : 'pages'}
+                  </li>
+                  <li>A4</li>
+                  <li>{j.color_mode === 'bw' ? 'B&W' : 'Colour'}</li>
+                  <li className="strong">
+                    {j.copies} {j.copies === 1 ? 'copy' : 'copies'}
+                  </li>
+                  {j.duplex && <li className="strong">Double-sided</li>}
+                  <li>{j.privacy_mode === 'full_blind' ? 'Full Blind' : 'Safe Preview'}</li>
+                </ul>
                 <div className="job-actions">
                   <button className="primary" onClick={() => accept(j)} disabled={acting !== null}>
-                    {acting === j.session_id ? 'Opening…' : 'Accept'}
+                    {acting === j.session_id ? 'Opening…' : 'Accept & open'}
                   </button>
-                  <button className="danger" onClick={() => reject(j)} disabled={acting !== null}>
+                  <button className="reject" onClick={() => reject(j)} disabled={acting !== null}>
                     Reject
                   </button>
                 </div>
