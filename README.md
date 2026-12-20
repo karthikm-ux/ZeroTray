@@ -16,7 +16,7 @@
 ---
 
 ## 🔗 Live Links & Demo
-* **Demo Video (< 3 mins):** `[Add YouTube Public/Unlisted Link]`
+* **Demo Video (< 3 mins):** https://youtu.be/VXjuLFKgI3g
 * **Website:** https://app.d2xachgmt7czvx.amplifyapp.com
 * **Shop app (Windows):** [Download ZeroTray-Setup.exe](https://downloads.d2xachgmt7czvx.amplifyapp.com/ZeroTray-Setup.exe). Installed apps update themselves
 
