@@ -8,6 +8,7 @@ import { drawBlackedOut } from './pdf/blackout.js';
 import { printJob, printState } from './pdf/printCanvas.js';
 import { stampWatermark, watermarkText } from './pdf/watermark.js';
 import PrintModal from './PrintModal.jsx';
+import { alertText } from './lib/printAlerts.js';
 
 const SCREEN_WIDTH_PX = 900;
 const OP_FIELDS = ['pages', 'copies', 'duplex', 'color_mode', 'privacy_mode'];
@@ -60,7 +61,7 @@ function JobSteps({ phase, printed }) {
   );
 }
 
-export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted }) {
+export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted, onPrintStart }) {
   const [phase, setPhase] = useState('fetching');
   const [printed, setPrinted] = useState(false);
   const [message, setMessage] = useState('');
@@ -216,7 +217,14 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
   wipeRef.current = wipe;
   useEffect(() => () => wipeRef.current('Signed out', { keepalive: true }), []);
 
+  // The app stopped this print in the Windows queue (main/spooler.js): clear the document and shred the job now.
+  useEffect(
+    () => window.zerotray.onPrintAlert(({ title, reason }) => title === progress.title && wipe(`Print #${claim.counter_tag} ${alertText(reason)}`)),
+    [progress, wipe, claim.counter_tag],
+  );
+
   async function print(choice) {
+    onPrintStart(progress.title, sid, claim.counter_tag);
     setChoosing(false);
     setMessage('');
     setPhase('printing');
@@ -229,6 +237,8 @@ export default function VendorSession({ claim, lastPrinter, onClosed, onPrinted 
     } catch (e) {
       if (closingRef.current) onPrinted(claim.counter_tag, choice.printer, progress.title);
       else {
+        // Nothing more is being sent for this attempt, so let its queue watch finish.
+        window.zerotray.finishPrint(progress.title).catch(() => {});
         setMessage(`Print problem: ${e.message}`);
         setPhase('ready');
       }

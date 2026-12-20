@@ -20,5 +20,6 @@ export const vendorApi = {
   confirmFetch: (sid) => vendorCall('POST', `/vendor/sessions/${id(sid)}/confirm-fetch`),
   extend: (sid) => vendorCall('POST', `/vendor/sessions/${id(sid)}/extend`),
   reject: (sid) => vendorCall('POST', `/vendor/sessions/${id(sid)}/reject`),
+  printAlert: (sid, reason) => vendorCall('POST', `/vendor/sessions/${id(sid)}/print-alert`, { body: { reason } }),
   shred: (sid, keepalive = false) => vendorCall('POST', `/vendor/sessions/${id(sid)}/shred`, { keepalive }),
 };

@@ -40,6 +40,18 @@ KEYS = {
 }
 
 NON_TERMINAL = ("CREATED", "HANDED_OFF", "CLAIMED", "FETCHED")
+# Why the shop app stopped a print it had already sent to Windows (desktop/main/spooler.js). Shown to the customer.
+PRINT_ALERTS = (
+    "printer_paused",
+    "printer_offline",
+    "printer_problem",
+    "keeps_copies",
+    "redirected",
+    "spools_to_disk",
+    "printer_removed",
+    "not_started",
+    "app_closed",
+)
 VENDOR_HELD = ("CLAIMED", "FETCHED")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")

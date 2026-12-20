@@ -5,7 +5,8 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { physicalPrinters } from './printers.js';
 import { settingsFile } from './settings.js';
-import { SpoolWatch } from './spooler.js';
+import { closeSession } from './psSession.js';
+import { SpoolWatch, sweepLeftovers } from './spooler.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '../dist');
@@ -36,6 +37,20 @@ let signedIn = false;
 let queued = 0;
 let updateReady = null;
 const watches = new Map();
+let printsStopped = null;
+
+// Tells the window, if it is still open (the renderer reports a stopped print to the relay for the customer).
+const tell = (channel, value) => {
+  if (!win || win.isDestroyed()) return;
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => !win.isDestroyed() && win.webContents.send(channel, value));
+  else win.webContents.send(channel, value);
+};
+
+// Stops every print that is still waiting in a Windows queue (the app is closing). At most 5 seconds.
+function stopAllPrints(reason) {
+  printsStopped ??= Promise.race([Promise.all([...watches.values()].map((w) => w.cancel(reason).catch(() => {}))), new Promise((done) => setTimeout(done, 5000))]);
+  return printsStopped;
+}
 
 function serveApp(request) {
   const url = new URL(request.url);
@@ -80,6 +95,12 @@ function createWindow() {
   });
   win.on('focus', () => win.flashFrame(false));
   win.on('close', (e) => {
+    // A print still waiting in a queue is cancelled first, while the window can still tell the customer.
+    if (watches.size && !printsStopped) {
+      e.preventDefault();
+      stopAllPrints('app_closed').finally(() => setTimeout(() => !win.isDestroyed() && win.close(), 1500));
+      return;
+    }
     if (!jobOpen) return;
     e.preventDefault();
     jobOpen = false;
@@ -106,8 +127,12 @@ async function printPages({ title, printer, copies, color, duplex, paper }) {
   if (!TITLE.test(title) || !PAPERS.includes(paper) || !Number.isInteger(copies) || copies < 1 || copies > 20) throw new Error('invalid print request');
   const target = (await listPrinters()).find((p) => p.name === printer);
   if (!target) throw new Error('That printer is not available, or is not a real printer');
+  // A paused, offline or faulty printer would hold the document in its queue, where it can be copied.
+  if (target.problem) throw new Error(`${target.displayName} ${target.problem}. Fix it, click Refresh, then print again`);
   if (target.keepsCopies) throw new Error('Windows is set to keep a copy of everything this printer prints. Turn off “Keep printed documents” first');
-  if (!watches.has(title)) watches.set(title, new SpoolWatch(title, { platform: PRINT_PLATFORM }));
+  // Otherwise Windows first writes the pages to a file on disk, where someone with admin rights could copy them.
+  if (!target.direct) throw new Error('This printer saves each job to disk before printing. In Windows Settings, open Printers & scanners, choose this printer, then Printer properties, Advanced, and select “Print directly to the printer”, then click Refresh');
+  if (!watches.has(title)) watches.set(title, new SpoolWatch(title, { platform: PRINT_PLATFORM, onAlert: (reason) => tell('print-alert', { title, reason }) }));
   watches.get(title).sending(printer);
   const options = {
     silent: true,
@@ -204,6 +229,12 @@ if (!app.requestSingleInstanceLock()) {
     win?.focus();
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', closeSession);
+  app.on('before-quit', (e) => {
+    if (!watches.size || printsStopped) return;
+    e.preventDefault();
+    stopAllPrints('app_closed').finally(() => app.quit());
+  });
   app.whenReady().then(() => {
     if (app.isPackaged) Menu.setApplicationMenu(null);
     const settings = settingsFile(join(app.getPath('userData'), 'settings.json'), live);
@@ -236,6 +267,8 @@ if (!app.requestSingleInstanceLock()) {
       if (updateReady && !busy()) electronUpdater.autoUpdater.quitAndInstall(true, true);
     });
     createWindow();
+    // Print jobs an earlier run left waiting (it crashed, or the PC lost power): remove them before anything else.
+    if (PRINT_PLATFORM === 'win32') sweepLeftovers().then((n) => n && tell('leftovers', n), () => {});
     startUpdates();
   });
 }

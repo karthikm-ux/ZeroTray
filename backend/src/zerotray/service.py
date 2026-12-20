@@ -20,6 +20,7 @@ from zerotray.model import (
     NON_TERMINAL,
     PAIRING_TAG_RE,
     PHONE_RE,
+    PRINT_ALERTS,
     PRINT_SECONDS,
     PRINT_SESSIONS,
     PROTOCOL,
@@ -484,6 +485,8 @@ class ZeroTray:
         out = {"status": s["status"], "counter_tag": s["counter_tag"]}
         if s["status"] in NON_TERMINAL:
             out["expires_at"] = s["expires_at"]
+        if s.get("print_alert"):
+            out["print_alert"] = s["print_alert"]
         return out
 
     def claim(self, sub: str | None, session_id: str) -> dict:
@@ -538,6 +541,18 @@ class ZeroTray:
         _, s = self._owned(sub, session_id)
         require(s["status"] == "HANDED_OFF", 409, "bad_state", status=s["status"])
         return self._terminate(s, "REJECTED")
+
+    def print_alert(self, sub: str | None, session_id: str, body: dict) -> dict:
+        """The shop app stopped a print after sending it: the printer was paused, went offline, was redirected and so on.
+        The job is cancelled in Windows by the app; here it is shredded if still open, and the reason kept for the
+        customer, whose page checks for it for a while after printing."""
+        _, s = self._owned(sub, session_id)
+        reason = as_choice(body, "reason", PRINT_ALERTS)
+        require(s["status"] in (*VENDOR_HELD, "SHREDDED"), 409, "bad_state", status=s["status"])
+        if s["status"] in NON_TERMINAL:
+            self._terminate(s, "SHREDDED")
+        self.db.transact([op_update(s["session_id"], {}, {"print_alert": reason, "print_alert_at": iso(now())})])
+        return {"status": "SHREDDED", "print_alert": reason}
 
     def vendor_shred(self, sub: str | None, session_id: str) -> dict:
         _, s = self._owned(sub, session_id)

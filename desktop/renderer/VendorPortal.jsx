@@ -7,6 +7,7 @@ import { qrUrl } from '../../frontend/src/lib/qr.js';
 import { authToken, confirmPasswordReset, login, NewPasswordNeeded, requestPasswordReset, SignedOut } from './lib/auth.js';
 import { chime } from './lib/chime.js';
 import { explain } from './lib/messages.js';
+import { alertText } from './lib/printAlerts.js';
 import { QrKeys } from './lib/qrKeys.js';
 import { vendorApi } from './lib/vendorApi.js';
 import VendorSession from './VendorSession.jsx';
@@ -259,12 +260,16 @@ function PrinterGuard({ saved }) {
     window.zerotray
       .printers()
       .then((list) => {
-        const usable = list.filter((p) => !p.keepsCopies);
+        const usable = list.filter((p) => !p.keepsCopies && p.direct);
         const pick = usable.find((p) => p.name === saved) ?? (usable.length === 1 ? usable[0] : null);
         setInfo(
           pick
             ? { text: pick.problem ? `${pick.displayName}: ${pick.problem}` : `${pick.displayName} ready`, ok: !pick.problem }
-            : { text: usable.length ? `${usable.length} printers ready` : 'No printer found', ok: usable.length > 0 },
+            : usable.length
+              ? { text: `${usable.length} printers ready`, ok: true }
+              : list.some((p) => !p.direct)
+                ? { text: 'Turn on “Print directly to the printer” (Print → see how)', ok: false }
+                : { text: 'No printer found', ok: false },
         );
       })
       .catch(() => setInfo({ text: 'Printer list unavailable', ok: false }));
@@ -439,8 +444,31 @@ export default function VendorPortal({ initialSettings }) {
   const trackPrint = useCallback((counterTag, printer, title) => {
     window.zerotray.saveSettings({ printer }).then(setSettings);
     setNotice(`#${counterTag} was sent to the printer. Waiting for it to finish…`);
-    window.zerotray.finishPrint(title).then((result) => setNotice(`#${counterTag} ${SPOOL_RESULTS[result]}`));
+    // A stopped print already shows why (below); its final result adds nothing.
+    window.zerotray.finishPrint(title).then((result) => result !== 'stopped' && setNotice(`#${counterTag} ${SPOOL_RESULTS[result]}`));
   }, []);
+
+  // Prints sent to Windows, by document title, so a stop reported later can be told to the right customer.
+  const prints = useRef(new Map());
+  const startPrint = useCallback((title, sid, counterTag) => prints.current.set(title, { sid, counterTag }), []);
+  useEffect(
+    () =>
+      window.zerotray.onPrintAlert(({ title, reason }) => {
+        const print = prints.current.get(title);
+        if (!print) return;
+        setNotice(`#${print.counterTag} ${alertText(reason)}`);
+        const report = () => vendorApi.printAlert(print.sid, reason);
+        report().catch(() => setTimeout(() => report().catch(() => {}), 2000));
+      }),
+    [],
+  );
+  useEffect(
+    () =>
+      window.zerotray.onLeftovers((n) =>
+        setNotice(`Removed ${n} print ${n === 1 ? 'job' : 'jobs'} left waiting in the Windows queue when ZeroTray last closed or the PC lost power.`),
+      ),
+    [],
+  );
 
   if (!signedIn) {
     return (
@@ -511,7 +539,7 @@ export default function VendorPortal({ initialSettings }) {
         </p>
       )}
       {claim ? (
-        <VendorSession key={claim.session_id} claim={claim} lastPrinter={settings.printer} onClosed={closeJob} onPrinted={trackPrint} />
+        <VendorSession key={claim.session_id} claim={claim} lastPrinter={settings.printer} onClosed={closeJob} onPrinted={trackPrint} onPrintStart={startPrint} />
       ) : (
         <div className="vendor-home">
           <QrPanel qr={qr} image={qrImage.src} url={qrImage.url} fingerprint={qrImage.fingerprint} update={update} />

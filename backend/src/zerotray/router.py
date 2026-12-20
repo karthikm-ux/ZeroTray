@@ -31,6 +31,11 @@ ROUTES: list[tuple[str, re.Pattern, Handler]] = [
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/extend$"), lambda v, r: v.extend(r.sub, r.params["sid"])),
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/reject$"), lambda v, r: v.reject(r.sub, r.params["sid"])),
     ("POST", re.compile(rf"^/vendor/sessions/{SID}/shred$"), lambda v, r: v.vendor_shred(r.sub, r.params["sid"])),
+    (
+        "POST",
+        re.compile(rf"^/vendor/sessions/{SID}/print-alert$"),
+        lambda v, r: v.print_alert(r.sub, r.params["sid"], r.body),
+    ),
     ("POST", re.compile(rf"^{APPLY_PATH}$"), lambda v, r: v.apply(r.body, r.source_ip)),
     ("GET", re.compile(r"^/codes/(?P<code>[^/]+)$"), lambda v, r: v.lookup_code(r.params["code"])),
     ("POST", re.compile(r"^/sessions$"), lambda v, r: v.create_session(r.body)),

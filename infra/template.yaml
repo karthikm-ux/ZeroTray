@@ -342,6 +342,7 @@ Resources:
         Extend: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/extend", Auth: { Authorizer: CognitoJwt } } }
         Reject: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/reject", Auth: { Authorizer: CognitoJwt } } }
         VendorShred: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/shred", Auth: { Authorizer: CognitoJwt } } }
+        PrintAlert: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/vendor/sessions/{id}/print-alert", Auth: { Authorizer: CognitoJwt } } }
 
   ApplyFunction:
     Type: AWS::Serverless::Function

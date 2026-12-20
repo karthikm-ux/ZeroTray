@@ -10,6 +10,22 @@ const STATES = ['CREATED', 'HANDED_OFF', 'CLAIMED', 'FETCHED', 'SHREDDED', 'REJE
 const RETRYABLE = ['REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED_KEY_LOST'];
 const TERMINAL = ['SHREDDED', ...RETRYABLE];
 const HOME_AFTER_MS = 2500;
+// After the shop prints, keep checking this long: the shop app stops a print that sits in its Windows queue (paused,
+// offline, redirected, not started within a minute) and reports why. Long enough for that minute and the report.
+const WATCH_MS = 2 * 60_000;
+const WATCH_EVERY_MS = 3000;
+// The shop app's reasons (backend PRINT_ALERTS), grouped into what the customer is told.
+const STOP_REASON = {
+  printer_paused: 'paused',
+  printer_offline: 'offline',
+  printer_problem: 'offline',
+  printer_removed: 'offline',
+  keeps_copies: 'copy',
+  redirected: 'copy',
+  spools_to_disk: 'copy',
+  not_started: 'notStarted',
+  app_closed: 'closed',
+};
 
 export default function CustomerStatus() {
   const t = useT();
@@ -20,6 +36,12 @@ export default function CustomerStatus() {
   const [now, setNow] = useState(Date.now() / 1000);
   const [shredPressed, setShredPressed] = useState(false);
   const delay = useRef(2000);
+  const shredByMe = useRef(false);
+  // Seen the shop open the job (CLAIMED or FETCHED): only then can there be a print to watch. CLAIMED counts too,
+  // since this page checks less often while waiting and may miss a short FETCHED.
+  const sawPrinting = useRef(false);
+  const watchUntil = useRef(0);
+  const [watchOver, setWatchOver] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -34,6 +56,18 @@ export default function CustomerStatus() {
           return s;
         });
         setError('');
+        if (s.status === 'CLAIMED' || s.status === 'FETCHED') sawPrinting.current = true;
+        // Printed and shredded: watch a while longer in case the shop app stops the print and says why.
+        if (s.status === 'SHREDDED' && !s.print_alert && !shredByMe.current && sawPrinting.current) {
+          watchUntil.current ||= Date.now() + WATCH_MS;
+          if (Date.now() < watchUntil.current) {
+            delay.current = WATCH_EVERY_MS;
+            if (!stopped) timer = setTimeout(tick, delay.current);
+            return;
+          }
+          setWatchOver(true);
+          return;
+        }
         if (TERMINAL.includes(s.status)) return;
       } catch (e) {
         setError(explain(e));
@@ -51,6 +85,7 @@ export default function CustomerStatus() {
   }, [sid, local]);
 
   async function shredNow() {
+    shredByMe.current = true;
     setShredPressed(true);
     try {
       setStatus(await customerApi.shred(sid, local.token).then((r) => ({ ...status, ...r })));
@@ -60,7 +95,14 @@ export default function CustomerStatus() {
   }
 
   const st = status?.status;
-  const goingHome = Boolean(local) && (st === 'SHREDDED' || (shredPressed && TERMINAL.includes(st)));
+  const stopped = status?.print_alert ? (STOP_REASON[status.print_alert] ?? 'offline') : null;
+  const watching = st === 'SHREDDED' && !stopped && !shredPressed && !watchOver && sawPrinting.current;
+  const goingHome = Boolean(local) && !stopped && ((st === 'SHREDDED' && !watching) || (shredPressed && TERMINAL.includes(st)));
+
+  // A stopped print: buzz the phone once, so a customer who looked away notices.
+  useEffect(() => {
+    if (stopped) navigator.vibrate?.([200, 100, 200]);
+  }, [stopped]);
 
   useEffect(() => {
     if (!goingHome) return undefined;
@@ -100,6 +142,12 @@ export default function CustomerStatus() {
           <button className="danger big" onClick={shredNow}>
             {t('status.shredNow')}
           </button>
+        )}
+        {watching && <p className="hint">{t('status.printWatch')}</p>}
+        {stopped && (
+          <p className="error" role="alert">
+            {t('status.printStopped', { reason: t(`status.stop.${stopped}`) })}
+          </p>
         )}
         {goingHome && <p className="hint">{t('status.returning')}</p>}
         {RETRYABLE.includes(st) && !goingHome && <p className="hint">{t('status.retry')}</p>}
