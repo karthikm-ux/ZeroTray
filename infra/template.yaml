@@ -86,6 +86,8 @@ Resources:
             Prefix: sessions/
             ExpirationInDays: 1
             AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      # Any origin: an upload or download works only with a short-lived signed URL from the relay (60 s and 30 s),
+      # and the files are encrypted on the phone. The shop app downloads from zerotray://app.
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins: ["*"]
@@ -515,6 +517,10 @@ Resources:
             JwtConfiguration:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${VendorUserPool}
               audience: [!Ref VendorUserPoolClient]
+      # Open to every origin on purpose. CORS is not what protects this API: no request carries a cookie, and
+      # every call needs a bearer secret (a shop's sign-in or a job's customer token) that a site cannot read.
+      # It also cannot be narrowed: the shop app's pages come from zerotray://app, which API Gateway refuses
+      # as an origin ("Invalid format for origin"), so a list would cut every shop off.
       CorsConfiguration:
         AllowOrigins: ["*"]
         AllowMethods: [GET, POST, OPTIONS]

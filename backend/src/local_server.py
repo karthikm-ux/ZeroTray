@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 from email import message_from_bytes
 from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +14,20 @@ from zerotray.router import dispatch, needs_sign_in
 from zerotray.service import ZeroTray
 
 MAX_BODY = MAX_CIPHERTEXT + 64 * 1024
+# Browser pages allowed to call the relay by default: the web app on this PC (any port) and the shop app.
+# Any other website a developer happens to open gets no CORS headers, so it cannot drive the relay.
+LOCAL_ORIGIN = re.compile(r"^(https?://(localhost|127\.0\.0\.1)(:\d{1,5})?|zerotray://app)$")
+
+
+def allowed_origin(setting: str, request_origin: str | None) -> str | None:
+    """The Access-Control-Allow-Origin value to send: '*' only when asked for, else the caller's own origin if allowed."""
+    if setting == "*":
+        return "*"
+    if not request_origin:
+        return None
+    if setting == "local":
+        return request_origin if LOCAL_ORIGIN.match(request_origin) else None
+    return request_origin if request_origin in setting.split(",") else None
 
 
 def parse_multipart(content_type: str, body: bytes) -> tuple[dict[str, str], bytes | None, list[str]]:
@@ -35,7 +50,10 @@ def make_handler(zerotray: ZeroTray, blobs: DiskBlobs, auth: DevAuth, origin: st
     class Handler(BaseHTTPRequestHandler):
         def send(self, status: int, body: bytes, content_type: str) -> None:
             self.send_response(status)
-            self.send_header("Access-Control-Allow-Origin", origin)
+            allow = allowed_origin(origin, self.headers.get("Origin"))
+            if allow:
+                self.send_header("Access-Control-Allow-Origin", allow)
+            self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Customer-Token, X-Idempotency-Key")
             self.send_header("Access-Control-Max-Age", "600")
@@ -111,9 +129,16 @@ def make_handler(zerotray: ZeroTray, blobs: DiskBlobs, auth: DevAuth, origin: st
 def main() -> None:
     parser = argparse.ArgumentParser(description="ZeroTray relay: passes encrypted jobs from customers to the shop app")
     parser.add_argument("--data", type=Path, default=Path("../.localdata"))
-    parser.add_argument("--host", default="0.0.0.0")
+    # This PC only by default. Phones reach the relay through the web app's /api proxy and a tunnel (README), so
+    # nothing needs it on the network; on shared wifi that would expose the dev logins and stored files.
+    # Pass --host 0.0.0.0 only on a network you trust.
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--origin", default="*")
+    parser.add_argument(
+        "--origin",
+        default="local",
+        help="pages allowed to call the relay: 'local' (this PC's web app and the shop app), a comma-separated list, or '*'",
+    )
     parser.add_argument("--reconcile-every", type=float, default=15.0, help="seconds between overdue-session sweeps")
     sub = parser.add_subparsers(dest="cmd")
     create = sub.add_parser("create-vendor", help="onboard a vendor and print its one-time password")
