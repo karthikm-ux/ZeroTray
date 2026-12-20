@@ -1,0 +1,11 @@
+{
+  "name": "Kaagaz",
+  "short_name": "Kaagaz",
+  "description": "Zero-knowledge printing: encrypted on your phone, deleted after printing.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

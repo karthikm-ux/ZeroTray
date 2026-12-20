@@ -1,0 +1,252 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { _electron, chromium } from 'playwright-core';
+
+const DESKTOP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const FRONTEND = resolve(DESKTOP, '../frontend');
+const RELAY_DIR = resolve(DESKTOP, '../backend/src');
+const { PDFDocument } = createRequire(join(FRONTEND, 'package.json'))('pdf-lib');
+const RELAY = 'http://localhost:8799';
+const WEB = 'http://localhost:4199';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const work = mkdtempSync(join(tmpdir(), 'kaagaz-e2e-'));
+const shots = join(work, 'shots');
+const data = join(work, 'data');
+mkdirSync(shots);
+const log = (...a) => console.log('✓', ...a);
+const check = (ok, message) => {
+  if (!ok) throw new Error(message);
+};
+
+const children = [];
+const start = (cmd, args, cwd) => children.push(spawn(cmd, args, { cwd, stdio: 'ignore' }));
+const blobs = () => (existsSync(join(data, 'blobs/sessions')) ? readdirSync(join(data, 'blobs/sessions')).filter((f) => f.endsWith('.bin')) : []);
+const { password } = JSON.parse(execFileSync('python3', ['local_server.py', '--data', data, 'create-vendor', 'e2e-shop', 'E2E Shop', 'e2e'], { cwd: RELAY_DIR }));
+execFileSync('npx', ['vite', 'build', '--outDir', join(work, 'web')], { cwd: FRONTEND, env: { ...process.env, VITE_API_BASE_URL: RELAY }, stdio: 'ignore' });
+start('python3', ['local_server.py', '--data', data, '--port', '8799', '--reconcile-every', '2'], RELAY_DIR);
+start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--outDir', join(work, 'web'), '--port', '4199', '--strictPort'], FRONTEND);
+
+const reachable = async (url) => {
+  for (let i = 0; i < 50; i++) {
+    if (await fetch(url).then(() => true, () => false)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${url} did not start`);
+};
+
+const errors = [];
+const watch = (page, who) => {
+  page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('Failed to load resource') && errors.push(`${who} console: ${m.text()}`));
+  return page;
+};
+
+let browser;
+let terminal;
+let electronProcess;
+try {
+  await Promise.all([reachable(RELAY), reachable(WEB)]);
+  browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  terminal = await _electron.launch({ args: [DESKTOP, `--user-data-dir=${join(work, 'electron')}`] });
+  electronProcess = terminal.process();
+  const shop = watch(await terminal.firstWindow(), 'shop');
+
+  await terminal.evaluate(({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0];
+    globalThis.prints = [];
+    webContents.getPrintersAsync = async () => [
+      { name: 'counter-hp', displayName: 'Counter HP', options: { 'device-uri': 'ipp://10.0.0.5/print' } },
+      { name: 'CUPS-PDF', displayName: 'Print to PDF', options: { 'device-uri': 'cups-pdf:/' } },
+      { name: 'renamed', displayName: 'Canon LBP', options: { 'device-uri': 'cups-pdf:/' } },
+    ];
+    webContents.print = async (options, done) => {
+      const red = await webContents.executeJavaScript(`[...document.querySelectorAll('#print-root canvas')].map((c) => {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] - d[i + 1] > 40) n++;
+        return n;
+      })`);
+      const pdf = await webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
+      globalThis.prints.push({ options, red, pdf: pdf.toString('base64') });
+      done(true, '');
+    };
+  });
+  const prints = () => terminal.evaluate(() => globalThis.prints);
+  const pagesOf = async (print) => {
+    const doc = await getDocument({ data: new Uint8Array(Buffer.from(print.pdf, 'base64')) }).promise;
+    const sizes = [];
+    for (let i = 1; i <= doc.numPages; i++) sizes.push((await doc.getPage(i)).getViewport({ scale: 1 }));
+    return sizes.map((v) => [Math.round(v.width), Math.round(v.height)]);
+  };
+  const signIn = async () => {
+    await shop.fill('input[autocomplete=username]', 'e2e');
+    await shop.fill('input[type=password]', password);
+    await shop.click('summary');
+    await shop.fill('label:has-text("Relay address") input', RELAY);
+    await shop.fill('label:has-text("Customer website") input', WEB);
+    await shop.click('button[type=submit]');
+    await shop.waitForSelector('.qr-panel img[data-qr-url^="http"]');
+  };
+  const freshQr = async (previous) => {
+    await shop.waitForFunction((old) => {
+      const url = document.querySelector('.qr-panel img')?.dataset.qrUrl;
+      return url && url !== old;
+    }, previous);
+    return {
+      url: await shop.getAttribute('.qr-panel img', 'data-qr-url'),
+      code: (await shop.textContent('.qr-panel .pairing-tag')).trim(),
+      fingerprint: (await shop.textContent('.qr-panel .fingerprint')).trim(),
+    };
+  };
+  const accept = async (tag) => {
+    await shop.click(`.job-card:has-text("${tag}") >> text=Accept`, { timeout: 15000 });
+    await shop.waitForSelector('.screen-page', { timeout: 15000 });
+  };
+  const jobNumber = async (page) => {
+    await page.waitForURL(/\/c\//);
+    return (await page.textContent('.counter-tag')).trim();
+  };
+  const phone = (extra) => browser.newContext({ viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true, acceptDownloads: true, ...extra });
+
+  check(await shop.evaluate(() => window.isSecureContext && typeof require === 'undefined'), 'shop page must be secure and have no Node access');
+  await signIn();
+  const first = await freshQr();
+  await shop.screenshot({ path: join(shots, '1-shop.png') });
+  log('shop app signed in; QR and shop code', first.code);
+
+  const source = await PDFDocument.create();
+  for (const [i, size] of [[595, 842], [842, 595], [595, 1100]].entries()) source.addPage(size).drawText(`Page ${i + 1}  Aadhaar 2345 6789 0123`, { x: 60, y: 400 });
+  const pdfPath = join(work, 'three.pdf');
+  writeFileSync(pdfPath, await source.save());
+
+  const alice = watch(await (await phone()).newPage(), 'alice');
+  await alice.goto(first.url);
+  check((await alice.textContent('.pairing-tag')).trim() === first.code, 'pairing tag mismatch');
+  await alice.click('text=Yes, it matches');
+  await alice.setInputFiles('input[type=file]', pdfPath);
+  await alice.waitForSelector('.region-auto');
+  await alice.fill('input[pattern]', '2-3');
+  await alice.fill('label:has-text("Copies") input', '2');
+  await alice.click('text=/Encrypt & Send/');
+  const aliceTag = await jobNumber(alice);
+  const stored = readFileSync(join(data, 'blobs/sessions', blobs()[0]));
+  check(!stored.includes('%PDF') && !stored.includes('ZFPV'), 'relay holds plaintext');
+  log('at-shop job sent; the relay holds only ciphertext');
+
+  const reuse = await (await phone()).newPage();
+  await reuse.goto(first.url);
+  await reuse.click('text=Yes, it matches');
+  await reuse.waitForSelector('text=/expired or was already used/');
+  log('a used QR is refused');
+
+  await accept(aliceTag);
+  check(blobs().length === 0, 'relay copy not deleted after download');
+  await shop.screenshot({ path: join(shots, '2-job.png') });
+  await shop.click('button.primary.big');
+  await shop.waitForSelector('.modal select option:has-text("Counter HP")', { state: 'attached' });
+  const offered = await shop.$$eval('.modal label:has-text("Printer") option', (o) => o.map((x) => x.textContent));
+  check(offered.join() === 'Counter HP', `virtual printers offered: ${offered}`);
+  check((await shop.textContent('.locked')).includes('2-3') && !(await shop.$('.locked input')), 'copies and pages must be locked');
+  await shop.screenshot({ path: join(shots, '3-print.png') });
+  const refused = await shop.evaluate(() =>
+    window.kaagaz.print({ title: 'Kaagaz-00000000', printer: 'renamed', copies: 1, color: false, duplex: false, paper: 'A4' }).then(
+      () => 'printed',
+      (e) => e.message,
+    ),
+  );
+  check(refused.includes('not a real printer'), `renamed PDF printer accepted: ${refused}`);
+  log('only the real printer is offered, and a renamed PDF printer is refused');
+  await shop.click('text=Print now');
+  await alice.waitForSelector('text=/^Shredded/', { timeout: 15000 });
+  const [p1] = await prints();
+  const sizes = await pagesOf(p1);
+  writeFileSync(join(shots, '4-print.pdf'), Buffer.from(p1.pdf, 'base64'));
+  check(JSON.stringify(sizes) === '[[595,842],[595,842]]', `printed pages ${JSON.stringify(sizes)}`);
+  check(p1.options.silent && p1.options.copies === 2 && p1.options.deviceName === 'counter-hp' && !('pageRanges' in p1.options), 'wrong print options');
+  check(p1.red.every((n) => n > 1000), `watermark missing: ${p1.red}`);
+  check(await shop.evaluate(() => document.querySelectorAll('#print-root canvas').length === 0), 'print canvas left behind');
+  log('silent print sent exactly pages 2-3 as full A4 sheets, 2 copies, watermarked; then shredded');
+
+  const bobCtx = await phone();
+  const bob = watch(await bobCtx.newPage(), 'bob');
+  await bob.setContent('<body style="background:#246;color:#fff;font:60px sans-serif">PHOTO OF AN ID</body>');
+  const photos = ['a', 'b'].map((n) => join(work, `${n}.png`));
+  for (const p of photos) await bob.screenshot({ path: p });
+  const pack = async (page, files) => {
+    await page.goto(`${WEB}/early`);
+    await page.setInputFiles('input[type=file]', files);
+    await page.waitForSelector('text=Encrypt & pack');
+    await page.uncheck('text=Watermark printed pages');
+    await page.click('text=Encrypt & pack');
+    await page.waitForSelector('text=Packed and ready');
+    return page.inputValue('[aria-label="Pickup link"]');
+  };
+  await pack(bob, photos);
+  await bob.screenshot({ path: join(shots, '5-packed.png'), fullPage: true });
+  check(blobs().length === 0, 'early upload must not send anything');
+  const second = await freshQr(first.url);
+  await bob.goto(`${WEB}/s`);
+  await bob.fill('input[placeholder="7UV-HYU"]', second.code.toLowerCase().replace('-', ' '));
+  await bob.click('text=Connect to shop');
+  await bob.waitForFunction((f) => document.querySelector('.fingerprint')?.textContent === f, second.fingerprint);
+  await bob.click('text=Yes, it matches');
+  await bob.click('text=/Print packed document · 2 pages/');
+  const bobTag = await jobNumber(bob);
+  await accept(bobTag);
+  await shop.click('button.primary.big');
+  await shop.waitForSelector('.modal select option:has-text("Counter HP")', { state: 'attached' });
+  await shop.click('text=Print now');
+  await bob.waitForSelector('text=/^Shredded/', { timeout: 15000 });
+  const p2 = (await prints())[1];
+  check((await pagesOf(p2)).length === 2 && p2.red.every((n) => n === 0), 'packed photos printed wrong');
+  await bob.goto(WEB);
+  check(!(await bob.isVisible('text=Packed on this device')), 'packed copy not deleted after use');
+  log('two photos packed early, released with the typed shop code, printed without a watermark, then deleted');
+
+  const carol = watch(await (await phone()).newPage(), 'carol');
+  const link = await pack(carol, photos[0]);
+  const [download] = await Promise.all([carol.waitForEvent('download'), carol.click('text=2. Save encrypted file')]);
+  const saved = join(work, 'saved.kaagaz');
+  await download.saveAs(saved);
+  await carol.context().close();
+  const otherPhone = watch(await (await phone()).newPage(), 'other phone');
+  await otherPhone.goto(`${link.slice(0, -4)}AAAA`);
+  await otherPhone.setInputFiles('input[type=file]', saved);
+  await otherPhone.waitForSelector('text=/failed AES-GCM/');
+  await otherPhone.goto('about:blank');
+  await otherPhone.goto(link);
+  await otherPhone.setInputFiles('input[type=file]', saved);
+  const fourth = await freshQr(second.url);
+  await otherPhone.fill('input[placeholder="7UV-HYU"]', fourth.code);
+  await otherPhone.click('text=Connect to shop');
+  await otherPhone.click('text=Yes, it matches');
+  await otherPhone.click('text=Print packed document');
+  const carolTag = await jobNumber(otherPhone);
+  log('private-tab recovery: link plus saved file works on another phone; a wrong key is refused');
+
+  await accept(carolTag);
+  await terminal.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+  await terminal.evaluate(async ({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0];
+    while (webContents.isLoading() || webContents.isCrashed()) await new Promise((r) => setTimeout(r, 100));
+  });
+  const reloaded = await terminal.evaluate(async ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('!!document.querySelector("input[type=password]")'));
+  check(reloaded, 'app did not return to sign-in after a crash');
+  log('a crashed screen restarts at sign-in with every key gone');
+
+  check(errors.length === 0, errors.join('\n'));
+  console.log(`E2E PASS  (${shots})`);
+} catch (e) {
+  console.error(`E2E FAIL: ${e.stack}\n${errors.join('\n')}\n${shots}`);
+  process.exitCode = 1;
+} finally {
+  await Promise.race([terminal?.close().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
+  electronProcess?.kill('SIGKILL');
+  await browser?.close();
+  children.forEach((c) => c.kill());
+}

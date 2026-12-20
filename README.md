@@ -14,7 +14,7 @@
 ## 🔗 Live Links & Demo
 * **Demo Video (< 3 mins):** `[Add YouTube Public/Unlisted Link]`
 * **Customer PWA (`/`):** `[Add AWS Amplify URL]`
-* **Vendor Portal (`/print`):** `[Add AWS Amplify URL/print]`
+* **Shop app (Windows):** `[Add GitHub Releases link]`
 
 ---
 
@@ -48,6 +48,8 @@ Across public print shops, cybercafés, and hotel front desks, printing a sensit
 ---
 
 ## 2. Tech Stack & Architectural Decisions
+
+> Sections 2 to 5 describe the planned AWS version. The current build runs without AWS and replaces the `/print` web page with a desktop app: see [section 9](#9-local-development--environment-setup) and [section 12](#12-implementation-notes).
 
 | Layer | Technology | Version / Config | Architectural Rationale |
 | :--- | :--- | :--- | :--- |
@@ -282,30 +284,26 @@ stateDiagram-v2
 | :--- | :--- |
 | **Honest-but-curious cloud:** AWS never sees plaintext PDFs, metadata, or unwrapped DEKs. | **Compromised shop OS:** Keyloggers, OS malware, malicious browser extensions, OS virtual memory swap. |
 | **Accidental local persistence:** No `Downloads` copies, `Cache-Control: no-store`, static-only Service Worker. | **Physical capture:** Photographing the monitor or printout with a phone (deterred via **forensic watermarking**). |
-| **Untrusted PDF input:** Single-page memory budgeting (max 50 pages, 4096×4096 px, 10s timeout), isolated PDF.js Web Worker (`isEvalSupported: false`, `enableScripting: false`). | **Printer spooler & firmware:** OS print spoolers and hardware printer memory remain outside browser control. |
+| **Untrusted PDF input:** Single-page memory budgeting (max 50 pages, 4096×4096 px, 10s timeout), isolated PDF.js Web Worker (`isEvalSupported: false`, `enableScripting: false`). | **Printer spooler & firmware:** The shop app clears its own jobs from the Windows queue, but Windows protects the spool folder from normal accounts, and SSDs and printers may keep data the app can't erase. |
+| **Saving as PDF:** The shop app has no system print dialog, hides PDF, OneNote, XPS and fax printers by name, driver and port, and checks again before printing. | **A shop owner set on cheating:** Someone who controls the PC can install a fake printer driver or modify the app. Photocopying the paper is always possible. |
+| **Relay swapping the shop's key:** The QR carries the key. With a typed shop code, the customer compares a 16-character key check on both screens. | **Skipping the key check:** With a typed code, a dishonest relay could read the document if the customer doesn't compare it. |
 
 ---
 
 ## 7. Repository Structure
 
 ```text
-kaagaz/
-├── frontend/                   # React + Vite + Tailwind PWA (AWS Amplify)
-│   ├── public/
-│   │   ├── manifest.json       # PWA manifest
-│   │   └── sw.js               # Static-only Service Worker (NO API/S3 caching)
-│   └── src/
-│       ├── crypto/             # [Module A - Person 2] Web Crypto ZFPV-1, ECDH, HKDF, KATs
-│       ├── customer/           # [Module C - Person 3] Route "/" (QR scan, encrypt, upload, status)
-│       ├── vendor/             # [Module D - Person 4] Route "/print" (Cognito, QR, PDF.js, watermark)
-│       ├── services/           # Shared API client & mock adapters
-│       └── App.tsx
-├── backend/                    # [Module B - Person 1] AWS SAM + Python 3.12 Lambdas
-│   ├── template.yaml           # SAM IaC: S3, KMS, DynamoDB (GSI1/GSI2), Cognito, API GW, EventBridge
-│   ├── shared/                 # Common DynamoDB, auth, and privacy-preserving logger utilities
-│   └── functions/              # 7+ single-responsibility Lambda handlers
-├── docs/                       # Frozen Architecture v2.3 & API Contract Specs
-└── README.md
+Kaagaz/
+├── landing/            # Product landing page (static)
+├── frontend/           # Customer web app (React + Vite)
+│   └── src/            # crypto/ (ZFPV-1), detect/ (PII), lib/, pdf/, routes/
+├── desktop/            # Shop app (Electron)
+│   ├── main/           # Window lockdown, printer checks, spooler cleanup, updates
+│   ├── renderer/       # QR, queue, blurred view, print window
+│   └── e2e/            # Full test: real Electron, Chrome and relay
+├── backend/            # Relay (Python), plus the AWS adapters kept for later
+├── infra/              # AWS SAM template (future scope)
+└── .github/workflows/  # Windows installer release
 ```
 
 ---
@@ -335,43 +333,87 @@ kaagaz/
 
 ## 9. Local Development & Environment Setup
 
+Kaagaz has three separate parts plus a small relay. No AWS account is needed.
+
+| Part | Folder | For |
+| :--- | :--- | :--- |
+| Landing page | `landing/` | Explains Kaagaz, links to the web app and the Windows installer |
+| Customer web app | `frontend/` | Prepare, encrypt and send documents, or pack them early |
+| Shop app | `desktop/` | Electron app: QR, queue, blurred view, silent printing, cleanup |
+| Relay | `backend/` | Passes encrypted jobs to the shop app. It never has a key |
+
 ### Prerequisites
-* **Node.js** `>= 20.x` & **npm** `>= 10.x`
-* **Python** `3.12` & **AWS SAM CLI** `>= 1.115`
-* **AWS CLI** configured with a sandbox/hackathon account
+* **Node.js** `>= 22.12` & **npm**
+* **Python** `>= 3.11` (the relay uses only the standard library)
+* Optional: **uv** for the backend tests, **cloudflared** to test on a real phone
 
 ### 1. Clone & Install
 ```bash
-git clone https://github.com/<your-org>/kaagaz.git
-cd kaagaz
-
-# Frontend
-cd frontend && npm install
-
-# Backend (Python virtual environment)
-cd ../backend && python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
+git clone https://github.com/karthikm-ux/Kaagaz.git
+cd Kaagaz
+(cd frontend && npm install)
+(cd desktop && npm install)
 ```
 
-### 2. Environment Variables (`frontend/.env.local`)
-```env
-VITE_API_BASE_URL=https://<api-id>.execute-api.<region>.amazonaws.com
-VITE_COGNITO_USER_POOL_ID=<region>_<pool_id>
-VITE_COGNITO_CLIENT_ID=<app_client_id>
-VITE_USE_MOCKS=false
-```
-
-### 3. Deploy Backend & Run Frontend
+### 2. Create a Shop Login (once)
 ```bash
-# Deploy AWS Serverless stack
-cd backend
-sam build
-sam deploy --guided
-
-# Run frontend locally
-cd ../frontend
-npm run dev
+cd backend/src
+python3 local_server.py --data ../.localdata create-vendor gupta-prints "Gupta Prints" gupta
 ```
+This prints the password **once**, so copy it. The arguments are shop ID, shop name and username. If the relay is already running, restart it after adding a shop.
+
+### 3. Run
+Use one terminal for each, starting from the repo root.
+
+```bash
+# Terminal 1: relay on http://localhost:8787
+cd backend/src && python3 local_server.py --data ../.localdata
+```
+```bash
+# Terminal 2: customer web app on http://localhost:5173
+cd frontend && npm run dev
+```
+```bash
+# Terminal 3: shop app
+cd desktop && npm start
+```
+```bash
+# Optional: landing page on http://localhost:5180
+python3 -m http.server 5180 -d landing
+```
+
+### 4. Try It on One Laptop
+1. Sign in to the shop app with the shop login. It shows a QR and a 6-character shop code.
+2. Open `http://localhost:5173`, choose **Enter shop code**, and type the code.
+3. Check that the key check matches on both screens, choose `samples/fake-aadhaar.pdf`, and send it.
+4. In the shop app, click **Accept**, then **Print**. Only real printers are listed, so on a PC with no printer the list is empty.
+
+To try Early Upload, choose **Pack a document** first, then connect with a shop code and tap **Print packed document**.
+
+### 5. Try It on a Real Phone
+Phones allow Web Crypto only over HTTPS, so send the web app through a tunnel. Vite forwards `/api` to the relay, so one tunnel is enough.
+
+```bash
+echo 'VITE_API_BASE_URL=/api' > frontend/.env.local
+echo 'no-autoupdate: true' > ~/.cloudflared/quick.yml
+cloudflared tunnel --config ~/.cloudflared/quick.yml --url http://localhost:5173
+```
+Restart the web app after creating `.env.local`. On the shop app's sign-in screen, open **Connection** and set **Customer website** to the tunnel address, so the QR points to it. For a shop app on another PC, also set **Relay address** to `<tunnel address>/api`. The tunnel is public and its address changes on every run, so use only fake documents.
+
+### 6. Release the Shop App
+```bash
+cd desktop && npm run dist:win     # builds release/Kaagaz-Setup.exe
+```
+To publish an update, raise `version` in `desktop/package.json` and push a matching tag such as `v0.2.1`. GitHub Actions builds the installer and publishes it with `latest.yml`. Installed apps check for it at startup and every 4 hours, then install it when the shopkeeper clicks **Restart to update** or closes the app.
+
+Downloads and updates work only if the releases are **public**. The installer isn't code-signed, so Windows SmartScreen shows a warning.
+
+### Settings
+| Where | Setting | Use |
+| :--- | :--- | :--- |
+| `landing/config.js` | `app`, `installer` | Links on the landing page |
+| Build of `frontend/` | `VITE_API_BASE_URL` | Relay address (default `http://localhost:8787`) |
+| Shop app sign-in | Connection | Relay address and customer website. Must be HTTPS, except on localhost |
 
 ---
 
@@ -400,3 +442,40 @@ In accordance with **AWS Winter Hacks 2026** rules, we disclose all AI tools use
 * **Mozilla PDF.js:** Apache-2.0 License (locally bundled)
 * **AWS SDK for Python (Boto3):** Apache-2.0 License
 * **Mermaid.js:** MIT License
+
+---
+
+## 12. Implementation Notes
+
+### How a job moves
+1. The shop app signs in and shows a QR. Each QR has its own ECDH P-256 key pair, and the private key stays in the app's memory.
+2. The customer scans the QR or types the code, then checks it against the shop's screen. This uses up the QR.
+3. The customer's browser joins photos and PDFs into one PDF, packs it with the print settings (`ZFPV-1`), and encrypts it with AES-256-GCM. The key is wrapped for that shop's key only.
+4. The relay stores the encrypted file. The shop app downloads it, checks its SHA-256, and tells the relay to delete its copy before decrypting.
+5. The app shows a blurred, watermarked page. The print window locks copies and pages to what the customer chose. Printer, colour, paper and double-sided can be changed.
+6. Only the chosen pages are drawn and sent silently to the printer. The app then clears the document and shreds the session.
+
+### Early Upload
+The packed document is encrypted and kept in the browser's IndexedDB for up to 30 days. Nothing is uploaded. At the shop it is decrypted and encrypted again for that shop and session, all on the phone, then deleted.
+
+The pickup link holds only the key. Recovering a document on another phone, or after closing a private tab, needs both the link and the saved `.kaagaz` file. Browsers don't reliably reveal private mode, so the app shows the save options every time and a stronger warning when it suspects a private tab.
+
+### Fixes in this version
+| Problem | Fix |
+| :--- | :--- |
+| A slow customer's job failed after the QR changed | The shop app dropped a key soon after its QR expired if it hadn't yet seen the scan, and didn't check at all while a job was open. It now keeps each key for the full time a customer may send (about 17 minutes) and always keeps checking. The relay accepts a QR for 90 seconds after it expires. |
+| Silent printing ignored the page range | Only the chosen pages are drawn, so the printer driver has nothing to ignore. |
+| Pages scaled or cropped | Every page is fitted onto a full sheet of the chosen paper, with no margins. Landscape pages are turned. |
+| Spool files locked | The app waits for the Windows job to finish, then erases only its own leftover files, with retries. A job still stuck after 10 minutes is cancelled. |
+
+### Tests
+```bash
+cd backend && uv run --group dev pytest && uv run --group dev ruff check .
+cd frontend && npm test
+cd desktop && npm test
+cd desktop && npm run e2e     # real Electron + Chrome + relay (set CHROME to your Chrome path if not on macOS)
+```
+The end-to-end test replaces only the printer. Silent printing and spooler cleanup still need a check on a Windows PC with a real printer.
+
+### Future scope: AWS
+`infra/template.yaml`, `backend/src/vault/aws.py` and `lambdas.py` are kept from the earlier version but aren't used now. Shop-code lookup (`GET /codes/{code}`) isn't in the template yet, and the shop app signs in to the relay, not Cognito.

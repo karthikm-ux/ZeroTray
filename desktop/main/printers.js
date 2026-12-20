@@ -1,0 +1,23 @@
+import { powershell } from './powershell.js';
+
+const VIRTUAL_NAME = /pdf|onenote|\bfax\b|xps document writer|document image writer|save as|redmon/i;
+const VIRTUAL_PORT = /^(portprompt|file|nul|xpsport|shrfax|cpw\d*|foxit.*|ts\d+):?$|pdf|onenote|redmon|^rpt\d|^[a-z]:\\|\.(pdf|xps|oxps|prn|ps|txt|tif)$/i;
+const VIRTUAL_URI = /^(cups-pdf|file|pdf|fax|null):|\/dev\/null/i;
+
+export const isVirtualPrinter = ({ name = '', displayName = '', driver = '', port = '', uri = '' }) =>
+  [name, displayName, driver].some((text) => VIRTUAL_NAME.test(text)) || port.split(',').some((p) => VIRTUAL_PORT.test(p.trim())) || VIRTUAL_URI.test(uri);
+
+const GET_PRINTERS = 'ConvertTo-Json -Compress -InputObject @(Get-Printer | Select-Object Name, DriverName, PortName)';
+
+export async function physicalPrinters(found, platform = process.platform, run = powershell) {
+  let described;
+  if (platform === 'win32') {
+    const details = new Map((await run(GET_PRINTERS)).map((p) => [p.Name, p]));
+    described = found
+      .filter((p) => details.get(p.name)?.DriverName && details.get(p.name)?.PortName)
+      .map((p) => ({ name: p.name, displayName: p.displayName, driver: details.get(p.name).DriverName, port: details.get(p.name).PortName }));
+  } else {
+    described = found.map((p) => ({ name: p.name, displayName: p.displayName, driver: p.options?.['printer-make-and-model'], uri: p.options?.['device-uri'] }));
+  }
+  return described.filter((p) => !isVirtualPrinter(p)).map(({ name, displayName }) => ({ name, displayName: displayName || name }));
+}
