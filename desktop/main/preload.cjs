@@ -22,4 +22,6 @@ contextBridge.exposeInMainWorld('zerotray', {
   installUpdate: call('update:install'),
   onClosing: listen('closing'),
   onUpdateReady: listen('update-ready'),
+  onPrintAlert: listen('print-alert'),
+  onLeftovers: listen('leftovers'),
 });

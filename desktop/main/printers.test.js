@@ -37,6 +37,16 @@ describe('physicalPrinters', () => {
     expect((await physicalPrinters(found, 'win32', async () => details)).map((p) => p.keepsCopies)).toEqual([false, true]);
   });
 
+  it('reports whether Windows prints directly or first saves jobs to disk', async () => {
+    const details = [true, false, undefined].map((Direct, i) => ({ Name: `HP ${i}`, DriverName: 'HP PCL 6', PortName: 'USB001', Direct }));
+    const found = details.map((d) => ({ name: d.Name, displayName: d.Name }));
+    expect((await physicalPrinters(found, 'win32', async () => details)).map((p) => p.direct)).toEqual([true, false, false]);
+  });
+
+  it('has nothing to require outside Windows', async () => {
+    expect((await physicalPrinters([{ name: 'cups-hp', options: { 'device-uri': 'usb://HP' } }], 'linux')).map((p) => p.direct)).toEqual([true]);
+  });
+
   it('hides a printer Windows gives no details for, and fails if details cannot be read', async () => {
     const found = [{ name: 'Mystery', displayName: 'Mystery' }];
     expect(await physicalPrinters(found, 'win32', async () => [])).toEqual([]);

@@ -310,3 +310,44 @@ def test_a_block_made_while_a_qr_opens_is_kept(env):
     db.get = real_get
     assert db.get(VENDORS, {"sub": "sub-a"})["disabled"] is True
     assert err(zerotray.open_qr, "sub-a", {"vendor_pub": pub()}) == (403, "vendor_disabled")
+
+
+def test_a_stopped_print_shreds_the_job_and_tells_the_customer(env):
+    zerotray, blobs, _ = env
+    _, created, _ = handed_off(zerotray, blobs)
+    sid, token = created["session_id"], created["customer_token"]
+    zerotray.claim("sub-a", sid)
+    zerotray.confirm_fetch("sub-a", sid)
+
+    assert err(zerotray.print_alert, "sub-b", sid, {"reason": "printer_paused"}) == (404, "not_found")
+    assert err(zerotray.print_alert, "sub-a", sid, {"reason": "because"}) == (400, "invalid_reason")
+    assert zerotray.print_alert("sub-a", sid, {"reason": "printer_paused"}) == {
+        "status": "SHREDDED",
+        "print_alert": "printer_paused",
+    }
+    assert zerotray.status(token, sid) == {
+        "status": "SHREDDED",
+        "counter_tag": created["counter_tag"],
+        "print_alert": "printer_paused",
+    }
+    row = zerotray.db.get(PRINT_SESSIONS, {"session_id": sid})
+    assert not {"wrapped_dek", "customer_pub", "gsi1pk", "gsi2pk"} & row.keys()
+
+
+def test_a_print_alert_after_the_job_was_closed_still_reaches_the_customer(env):
+    zerotray, blobs, _ = env
+    _, created, _ = handed_off(zerotray, blobs)
+    sid, token = created["session_id"], created["customer_token"]
+    zerotray.claim("sub-a", sid)
+    zerotray.confirm_fetch("sub-a", sid)
+    zerotray.vendor_shred("sub-a", sid)
+    assert "print_alert" not in zerotray.status(token, sid)
+
+    zerotray.print_alert("sub-a", sid, {"reason": "not_started"})
+    assert zerotray.status(token, sid)["print_alert"] == "not_started"
+
+
+def test_no_print_alert_for_a_job_the_shop_never_opened(env):
+    zerotray, blobs, _ = env
+    _, created, _ = handed_off(zerotray, blobs)
+    assert err(zerotray.print_alert, "sub-a", created["session_id"], {"reason": "printer_paused"}) == (409, "bad_state")

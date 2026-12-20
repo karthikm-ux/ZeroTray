@@ -15,7 +15,7 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
     try {
       const found = await window.zerotray.printers();
       setPrinters(found);
-      const usable = found.filter((p) => !p.keepsCopies);
+      const usable = found.filter((p) => !p.keepsCopies && p.direct);
       // Prefer the last printer used, then any printer Windows says is ready.
       const pick = usable.find((p) => p.name === lastPrinter && !p.problem) ?? usable.find((p) => !p.problem) ?? usable.find((p) => p.name === lastPrinter) ?? usable[0];
       setPrinter(pick?.name ?? '');
@@ -57,10 +57,11 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
             {printers?.length > 0 && !printer && <option value="">No usable printer</option>}
             {printers?.length === 0 && <option value="">No printer found</option>}
             {printers?.map((p) => (
-              <option key={p.name} value={p.name} disabled={p.keepsCopies}>
+              <option key={p.name} value={p.name} disabled={p.keepsCopies || !p.direct}>
                 {p.displayName}
                 {p.keepsCopies && ' (keeps copies)'}
-                {!p.keepsCopies && p.problem && ` (${p.problem.replace(/^(is|has|needs) /, '')})`}
+                {!p.keepsCopies && !p.direct && ' (saves jobs to disk)'}
+                {!p.keepsCopies && p.direct && p.problem && ` (${p.problem.replace(/^(is|has|needs) /, '')})`}
               </option>
             ))}
           </select>
@@ -70,6 +71,11 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
           <p className="error">
             Windows says {chosen.displayName} {chosen.problem}. Fix it, then click Refresh. A printer that can’t print holds the document in its
             queue until it is cancelled.
+          </p>
+        )}
+        {printers?.some((p) => !p.keepsCopies && !p.direct) && (
+          <p className="error">
+            A printer marked “saves jobs to disk” first writes each document to a file Windows keeps on this PC. To use it: in Windows Settings, open Printers & scanners, choose this printer, then Printer properties, Advanced, and select “Print directly to the printer”. Then click Refresh.
           </p>
         )}
         {printers?.some((p) => p.keepsCopies) && (
@@ -106,7 +112,7 @@ export default function PrintModal({ meta, lastPrinter, resumeText, onPrint, onC
           <button type="button" className="secondary" onClick={refresh}>
             Refresh
           </button>
-          <button type="submit" className="primary" disabled={!printer}>
+          <button type="submit" className="primary" disabled={!printer || Boolean(chosen?.problem)}>
             Print now
           </button>
         </div>

@@ -475,6 +475,13 @@ export default {
   'status.returning': 'Returning to the start…',
   'status.retry': 'To try again, scan the new QR code on the shop’s screen.',
   'status.notHere': 'This print session isn’t on this phone. Scan the QR on the shop’s screen to start a new one.',
+  'status.printWatch': 'Making sure the shop’s printer finishes your document safely…',
+  'status.printStopped': 'Printing was stopped: {reason}. ZeroTray cancelled the print and removed your document from the shop’s print queue. Some pages may not have printed. Ask the shop, or send it again.',
+  'status.stop.paused': 'the shop’s printer was paused',
+  'status.stop.offline': 'the shop’s printer went offline or reported a problem',
+  'status.stop.copy': 'the shop’s printer was set to keep or save a copy',
+  'status.stop.notStarted': 'the shop’s printer didn’t start in time',
+  'status.stop.closed': 'the shop’s app was closed before it printed',
 
   'register.title': 'Register your print shop',
   'register.tagline': 'Your shop is ready as soon as you open the login email we send you.',

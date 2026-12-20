@@ -62,7 +62,7 @@ const cameraShowing = async (shop) => {
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#999';
       ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(document.querySelector('.qr-panel img'), (w - side) / 2, (h - side) / 2, side, side);
+      ctx.drawImage(document.querySelector('.qr-dock img'), (w - side) / 2, (h - side) / 2, side, side);
       const d = ctx.getImageData(0, 0, w, h).data;
       let out = '';
       for (let i = 0; i < d.length; i += 4) out += String.fromCharCode(16 + Math.round(d[i] * 0.86));
@@ -123,21 +123,21 @@ try {
     await shop.fill('label:has-text("Relay address") input', RELAY);
     await shop.fill('label:has-text("Customer website") input', WEB);
     await shop.click('button[type=submit]');
-    await shop.waitForSelector('.qr-panel img[data-qr-url^="http"]');
+    await shop.waitForSelector('.qr-dock img[data-qr-url^="http"]');
   };
   const freshQr = async (previous) => {
     await shop.waitForFunction((old) => {
-      const url = document.querySelector('.qr-panel img')?.dataset.qrUrl;
+      const url = document.querySelector('.qr-dock img')?.dataset.qrUrl;
       return url && url !== old;
     }, previous);
     return {
-      url: await shop.getAttribute('.qr-panel img', 'data-qr-url'),
-      code: (await shop.textContent('.qr-panel .pairing-tag')).trim(),
-      fingerprint: (await shop.textContent('.qr-panel .fingerprint')).trim(),
+      url: await shop.getAttribute('.qr-dock img', 'data-qr-url'),
+      code: (await shop.textContent('.qr-dock .pairing-tag')).trim(),
+      fingerprint: (await shop.textContent('.qr-dock .fingerprint')).trim(),
     };
   };
   const accept = async (tag) => {
-    await shop.click(`.job-card:has-text("${tag}") >> text=Accept`, { timeout: 15000 });
+    await shop.click(`.ticket:has-text("${tag}") >> text=Accept`, { timeout: 15000 });
     await shop.waitForSelector('.doc-card.ready', { timeout: 15000 });
   };
   const jobNumber = async (page) => {
@@ -238,9 +238,20 @@ try {
   const p2 = (await prints())[1];
   check((await pagesOf(p2)).length === 2 && p2.red.every((n) => n === 0), 'packed photos printed wrong');
   check(p2.dark.every((n) => n > 100000), `photos printed blank: ${p2.dark}`);
-  await bob.goto(`${WEB}/send`);
-  await bob.waitForSelector('text=Pack before I travel');
-  check(!(await bob.isVisible('text=Packed on this device')), 'packed copy not deleted after use');
+  // The packed copy must be gone from the phone's storage (IndexedDB, frontend/src/lib/packed.js) once printed.
+  const packedLeft = await bob.evaluate(
+    () =>
+      new Promise((done, fail) => {
+        const open = indexedDB.open('zerotray-packed', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('jobs', { keyPath: 'id' });
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const count = open.result.transaction('jobs').objectStore('jobs').count();
+          count.onsuccess = () => (open.result.close(), done(count.result));
+        };
+      }),
+  );
+  check(packedLeft === 0, `packed copy not deleted after use (${packedLeft} left)`);
   log('two photos packed early, released with the typed shop code, printed without a watermark, then deleted');
 
   const carol = watch(await (await phone()).newPage(), 'carol');
@@ -271,8 +282,7 @@ try {
   const dave = watch(await cameraBrowser.newPage({ viewport: { width: 400, height: 860 } }), 'dave');
   await dave.goto(WEB);
   await dave.screenshot({ path: join(shots, '6-landing-phone.png'), fullPage: true });
-  await dave.click('text=Print a document');
-  await dave.click('text=Scan or enter shop code');
+  await dave.click('text=Print securely now');
   await dave.click('text=Scan shop QR');
   await dave.waitForSelector('text=Yes, it matches', { timeout: 15000 });
   check((await dave.textContent('.pairing-tag')).trim() === fifth.code, 'scanned the wrong shop');
@@ -280,8 +290,8 @@ try {
   log('landing page leads to the scanner, which reads the shop QR through the camera');
 
   await dave.goto(WEB);
-  await dave.click('header >> text=For print shops');
-  await dave.click('#shops >> text=Register your print shop');
+  // On a phone the top bar's section links are hidden, so go to the shop section's own button.
+  await dave.click('#for-print-shops >> text=Register your print shop');
   for (const [label, value] of [['Shop name', 'Anna Prints'], ['Owner name', 'Anna'], ['Email', 'anna@example.com'], ['Phone', 'call me now'], ['City / address', 'Pune']]) await dave.fill(`label:has-text("${label}") input`, value);
   await dave.click('button:has-text("Create shop account")');
   await dave.waitForSelector('text=Check the phone and try again.');
