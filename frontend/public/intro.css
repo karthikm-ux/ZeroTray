@@ -1,0 +1,124 @@
+/*
+  The opening on a visitor's first visit to the landing page (index.html holds the markup, public/boot.js decides
+  when it plays and takes it away). It lives outside the app so it starts on the very first paint and is not
+  restarted when React replaces the pre-rendered page.
+  1. The logo feeds up out of a printer slot.
+  2. "ZeroTray" prints letter by letter while the print head passes.
+  3. The sheet is pulled away upwards, uncovering the page.
+  Colours come from the theme (src/theme/themes.css) with fallbacks, as the theme stylesheet may arrive later in
+  development.
+*/
+.zt-intro { display: none; }
+
+html.intro { overflow: hidden; }
+html.intro .zt-intro {
+  --zt-bg: var(--lp-bg, #f7f9fc);
+  --zt-ink: var(--lp-ink, #14161b);
+  --zt-accent: var(--lp-accent, #0369a1);
+  --zt-line: var(--lp-line-strong, #b3b8c2);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: var(--zt-bg);
+  color: var(--zt-ink);
+  cursor: pointer;
+  animation: zt-intro-out 0.7s cubic-bezier(0.76, 0, 0.24, 1) 1.65s both;
+}
+html.intro[data-mode='dark'] .zt-intro {
+  --zt-bg: var(--lp-bg, #0b0d12);
+  --zt-ink: var(--lp-ink, #eceef2);
+  --zt-accent: var(--lp-accent, #38bdf8);
+  --zt-line: var(--lp-line-strong, #3a3d44);
+}
+
+.zt-intro-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  padding-bottom: 0.32em;
+  font-family: 'Bricolage Grotesque Variable', system-ui, 'Segoe UI', sans-serif;
+  font-size: clamp(2.6rem, 11vw, 5.5rem);
+  font-weight: 750;
+  font-stretch: 80%;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  animation: zt-lift 0.7s cubic-bezier(0.76, 0, 0.24, 1) 1.65s both;
+}
+
+/* The printer slot: a thin line the logo comes out of. */
+.zt-intro-slot {
+  position: absolute;
+  inset-inline: -0.2em;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--zt-line);
+  transform-origin: center;
+  animation: zt-slot 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.zt-intro-logo {
+  display: block;
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  object-fit: contain;
+  animation: zt-feed 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+}
+html[data-mode='dark'] .zt-intro-logo { filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.55)); }
+
+.zt-intro-word { position: relative; display: inline-flex; overflow: hidden; padding: 0.06em 0.04em 0.1em; }
+.zt-intro-word span { display: inline-block; animation: zt-letter 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.zt-intro-word span:nth-child(1) { animation-delay: 0.55s; }
+.zt-intro-word span:nth-child(2) { animation-delay: 0.6s; }
+.zt-intro-word span:nth-child(3) { animation-delay: 0.65s; }
+.zt-intro-word span:nth-child(4) { animation-delay: 0.7s; }
+.zt-intro-word span:nth-child(5) { animation-delay: 0.75s; }
+.zt-intro-word span:nth-child(6) { animation-delay: 0.8s; }
+.zt-intro-word span:nth-child(7) { animation-delay: 0.85s; }
+.zt-intro-word span:nth-child(8) { animation-delay: 0.9s; }
+
+/* The print head: an accent bar that sweeps across as the letters land. */
+.zt-intro-word::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.08em;
+  border-radius: 0.04em;
+  background: var(--zt-accent);
+  box-shadow: 0 0 0.4em var(--zt-accent);
+  opacity: 0;
+  animation: zt-head 0.6s cubic-bezier(0.45, 0, 0.55, 1) 0.5s both;
+}
+
+/* A tap, click, key or scroll cuts it short. */
+/* Their own keyframe names, so the browser starts them afresh instead of jumping the timed ones to the end. */
+html.intro-skip .zt-intro { animation: zt-intro-skip 0.35s cubic-bezier(0.7, 0, 0.84, 0) both; }
+html.intro-skip .zt-intro-card { animation: zt-lift-skip 0.35s cubic-bezier(0.7, 0, 0.84, 0) both; }
+
+@keyframes zt-slot { from { transform: scaleX(0); opacity: 0; } }
+@keyframes zt-feed {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(100%); }
+  to { clip-path: inset(0 0 0 0); transform: translateY(0); }
+}
+@keyframes zt-letter { from { opacity: 0; transform: translateY(0.45em); filter: blur(3px); } }
+@keyframes zt-head {
+  0% { left: 0; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+@keyframes zt-lift { to { transform: translateY(-14vh); opacity: 0; } }
+@keyframes zt-lift-skip { to { transform: translateY(-14vh); opacity: 0; } }
+@keyframes zt-intro-out { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); } }
+@keyframes zt-intro-skip { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html.intro { overflow: auto; }
+  html.intro .zt-intro { display: none; }
+}

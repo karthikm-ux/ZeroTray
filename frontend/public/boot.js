@@ -11,6 +11,40 @@ if (location.pathname === '/') {
     if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
   } catch (e) {}
 }
+// The opening (logo and name, public/intro.css) plays once per visit, on the landing page only, and never for
+// visitors who ask for reduced motion. A tap, click, key or scroll cuts it short; it removes itself when done.
+if (location.pathname === '/') {
+  (function () {
+    var html = document.documentElement;
+    try {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem('zerotray.intro')) return;
+      sessionStorage.setItem('zerotray.intro', '1');
+    } catch (e) {
+      return;
+    }
+    html.classList.add('intro');
+    var events = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    function skip() {
+      html.classList.add('intro-skip');
+      events.forEach(function (name) {
+        removeEventListener(name, skip, true);
+      });
+    }
+    function end() {
+      skip();
+      html.classList.remove('intro', 'intro-skip');
+      var el = document.getElementById('zt-intro');
+      if (el) el.remove();
+    }
+    events.forEach(function (name) {
+      addEventListener(name, skip, { capture: true, passive: true });
+    });
+    document.addEventListener('animationend', function (e) {
+      if (/^zt-intro-(out|skip)$/.test(e.animationName) && e.target.id === 'zt-intro') end();
+    });
+    setTimeout(end, 4000);
+  })();
+}
 // Season and light/dark (src/theme/theme.js): the season is fixed in code (winter for now, as SEASON in theme.js);
 // light or dark is the visitor's saved choice, else dark. A light/dark choice
 // saved before seasons existed (zerotray.theme) carries over.

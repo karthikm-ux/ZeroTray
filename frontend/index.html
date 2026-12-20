@@ -21,9 +21,18 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="ZeroTray: Print anything. Leave nothing behind." />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="/intro.css" />
     <script src="/boot.js"></script>
   </head>
   <body>
+    <!-- First-visit opening on the landing page (public/intro.css, public/boot.js). Hidden everywhere else. -->
+    <div class="zt-intro" id="zt-intro" aria-hidden="true">
+      <div class="zt-intro-card">
+        <img class="zt-intro-logo" src="/logo.png" alt="" width="160" height="160" />
+        <span class="zt-intro-word"><span>Z</span><span>e</span><span>r</span><span>o</span><span>T</span><span>r</span><span>a</span><span>y</span></span>
+        <i class="zt-intro-slot"></i>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
