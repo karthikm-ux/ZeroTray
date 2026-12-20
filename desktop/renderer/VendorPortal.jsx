@@ -458,7 +458,9 @@ export default function VendorPortal({ initialSettings }) {
         if (!print) return;
         setNotice(`#${print.counterTag} ${alertText(reason)}`);
         const report = () => vendorApi.printAlert(print.sid, reason);
-        report().catch(() => setTimeout(() => report().catch(() => {}), 2000));
+        const told = (text) => () => setNotice(`#${print.counterTag} ${alertText(reason)} ${text}`);
+        const tell = () => report().then(told('The customer was told.'));
+        tell().catch(() => setTimeout(() => tell().catch(told('Telling the customer failed, so please tell them yourself.')), 2000));
       }),
     [],
   );
