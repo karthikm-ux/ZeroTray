@@ -295,14 +295,14 @@ stateDiagram-v2
 ```text
 ZeroTray/
 ├── frontend/           # Landing page, customer web app and shop signup (React + Vite)
-│   └── src/            # crypto/ (ZFPV-1), detect/ (PII), lib/, pdf/, routes/
+│   └── src/            # crypto/ (ZFPV-1), detect/ (PII), i18n/ (11 languages), legal/, lib/, pdf/, routes/, theme/
 ├── desktop/            # Shop app (Electron)
 │   ├── main/           # Window lockdown, printer checks, spooler cleanup, updates
 │   ├── renderer/       # QR, queue, black job card, print window
 │   └── e2e/            # Full test: real Electron, Chrome and relay
 ├── backend/            # Relay (Python): runs locally or on AWS Lambda
 ├── infra/              # AWS SAM template and deploy script
-└── .github/workflows/  # Windows installer release
+└── .github/workflows/  # Tests on every pull request (backend, infra, frontend, desktop)
 ```
 
 ---
@@ -336,7 +336,7 @@ ZeroTray has a web app, a shop app and a small relay. Running it locally needs n
 
 | Part | Folder | For |
 | :--- | :--- | :--- |
-| Web app | `frontend/` | Landing page (`/`), printing (`/send`, `/s`, `/early`) and shop signup (`/vendor/register`) |
+| Web app | `frontend/` | Landing page (`/`), printing (`/s`, `/c/:sid`, `/early`, `/pickup/:id`), shop signup (`/vendor/register`) and legal pages (`/privacy`, `/terms`). English plus 10 Indian languages |
 | Shop app | `desktop/` | Electron app: QR, queue, black job card, silent printing, cleanup |
 | Relay | `backend/` | Passes encrypted jobs to the shop app. It never has a key |
 
@@ -418,7 +418,7 @@ Installed apps check for an update every 5 minutes and when someone clicks back 
   * `feat/backend-sam-lambdas` (Person 1)
   * `feat/customer-pwa` (Person 3)
   * `feat/vendor-portal` (Person 4)
-* **Pull Requests:** Every PR requires at least **1 peer review** and must pass `npm run test:crypto` (frontend) or `pytest` (backend).
+* **Pull Requests:** Every PR requires at least **1 peer review** and must pass the **Tests** workflow (`.github/workflows/tests.yml`), which runs the backend, infra, frontend and desktop checks. Shop app releases go only through `./infra/deploy.sh shop`.
 * **Zero-Secret Logging Rule:** Never `console.log` or CloudWatch-log `customer_token`, pre-signed URLs, wrapped DEKs, raw keys, or decrypted metadata. Use structured operational logs only (`event`, `session_ref`, `result`, `duration_ms`).
 
 ---
